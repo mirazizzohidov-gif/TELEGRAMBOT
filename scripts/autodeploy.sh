@@ -17,3 +17,14 @@ if [ "$OLD_LOCK" != "$(git rev-parse HEAD:package-lock.json 2>/dev/null || echo 
 fi
 systemctl restart mixbot
 echo "deploy: $(git log --oneline -1)"
+# Telegram: egasiga "yangilandi" xabari (bot yonganini tekshirib)
+sleep 6
+ENVV() { sed -n "s/^$1=//p" /opt/mixbot/.env | head -n1 | sed -e 's/^"//' -e 's/"$//'; }
+TOKEN=$(ENVV BOT_TOKEN)
+CHAT=$(ENVV CHANNEL2_OWNER_ID)
+[ -z "$CHAT" ] && CHAT=$(ENVV ADMIN_IDS | tr ', ' '\n\n' | sed -n '/^-\?[0-9]\+$/{p;q}')
+if [ -n "$TOKEN" ] && [ -n "$CHAT" ] && [ "$(ENVV DEPLOY_NOTIFY)" != "0" ]; then
+  if curl -fs -m 5 localhost:3000/health >/dev/null; then ST="✅ Bot ishlayapti"; else ST="❌ Bot javob bermayapti — tekshiring"; fi
+  MSG=$(printf '🚀 Bot yangilandi\n%s\n\n%s' "$(git log -1 --format=%s | cut -c1-300)" "$ST")
+  curl -fs -m 10 "https://api.telegram.org/bot${TOKEN}/sendMessage" --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=${MSG}" -d disable_notification=true >/dev/null || true
+fi
