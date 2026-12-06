@@ -136,6 +136,19 @@ export default async function handler(req, res) {
       if (action === 'vpost_caption') return res.status(200).json(await vpostCaption(body || {}, await getSettingsSafe()).catch((e) => ({ ok: false, message: e.message })));
       if (action === 'last_cfg') return res.status(200).json(await lastSetCfg(body || {}));
       if (action === 'last_now') return res.status(200).json(await lastNow().catch((e) => ({ ok: false, message: e.message })));
+      if (action === 'deadsale_now' || action === 'top10_test' || action === 'top10_now') {
+        if (!can(me.role, 'admin')) return deny();
+        try {
+          if (action === 'deadsale_now') {
+            const n = await (await import('../lib/deadsale.js')).sendOffers(Number(body?.n) || 3);
+            return res.status(200).json({ ok: n > 0, message: n ? `✅ Telegram'ga ${n} ta aksiya taklifi yuborildi` : "Taklif yo'q — avval 📦 Ombor → 🔄 Hozir yangilash" });
+          }
+          const r = await (await import('../lib/top10.js')).postTop10({ test: action === 'top10_test' });
+          return res.status(200).json({ ok: true, message: action === 'top10_test' ? `✅ TOP-${r.count} namunasi sizga Telegram'da yuborildi` : `✅ TOP-${r.count} ${r.ok} ta kanalga joylandi` });
+        } catch (e) {
+          return res.status(200).json({ ok: false, message: e.message });
+        }
+      }
       if (action === 'srv_cfg' || action === 'srv_backup') {
         if (!can(me.role, 'admin')) return deny();
         if (action === 'srv_cfg') return res.status(200).json(await srvSetCfg(body || {}));
