@@ -23,6 +23,7 @@ import { boAckFromDash, boPoTest, boSetCfg, boTest, boView } from '../lib/bito-o
 import { srvBackupNow, srvSetCfg, srvView } from '../lib/srvops.js';
 import { salesView } from '../lib/salesweb.js';
 import { bitoStatPoll, bitoStatLastError } from '../lib/bitostat.js';
+import { finPoll } from '../lib/bitofin.js';
 import { mfCardSend, mfCfg, mfSetCfg, mfTest, mfView } from '../lib/feedback.js';
 import { reviewsSetCfg, reviewsTest, reviewsView } from '../lib/reviews.js';
 import { rivalsAdd, rivalsCheck, rivalsDel, rivalsView } from '../lib/rivals.js';
@@ -207,7 +208,7 @@ export default async function handler(req, res) {
   }
   if (json) {
     const part = String(req.query?.part || '');
-    const tab = { '': 'report', story: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', ombor: 'ombor' }[part];
+    const tab = { '': 'report', story: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', ombor: 'ombor', moliya: 'moliya' }[part];
     if (tab && !canTab(me, tab)) return denyTab();
   }
   if (json && req.query?.part === 'users') {
@@ -265,10 +266,10 @@ export default async function handler(req, res) {
       return res.status(500).json({ ok: false, error: err.message });
     }
   }
-  if (json && ['socsales', 'lastunits', 'reviews', 'rivals', 'mfeedback', 'backlog', 'border', 'srv', 'savdo', 'ombor'].includes(String(req.query?.part))) {
+  if (json && ['socsales', 'lastunits', 'reviews', 'rivals', 'mfeedback', 'backlog', 'border', 'srv', 'savdo', 'ombor', 'moliya'].includes(String(req.query?.part))) {
     const part = String(req.query.part);
     // sales sums and rival prices: the owner (admin) only
-    if ((part === 'socsales' || part === 'rivals' || part === 'srv' || part === 'savdo' || part === 'ombor') && !can(me.role, 'admin')) return deny();
+    if ((part === 'socsales' || part === 'rivals' || part === 'srv' || part === 'savdo' || part === 'ombor' || part === 'moliya') && !can(me.role, 'admin')) return deny();
     try {
       const s = await getSettingsSafe();
       if (part === 'socsales') return res.status(200).json(await socSales({ days: Number(req.query?.days) || 7 }));
@@ -278,6 +279,7 @@ export default async function handler(req, res) {
       if (part === 'backlog') return res.status(200).json(await blView(s));
       if (part === 'border') return res.status(200).json(await boView(s));
       if (part === 'srv') return res.status(200).json(await srvView(s));
+      if (part === 'moliya') return res.status(200).json(await finPoll(String(req.query?.p || '7'), { fresh: req.query?.refresh === '1' }));
       if (part === 'ombor') {
         const d = await bitoStatPoll({ fresh: req.query?.refresh === '1' });
         if (!d.ok && !d.pending && !d.error && bitoStatLastError()) d.error = bitoStatLastError();
