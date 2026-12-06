@@ -22,7 +22,7 @@ import { blPost, blSetCfg, blView } from '../lib/backlog.js';
 import { boAckFromDash, boPoTest, boSetCfg, boTest, boView } from '../lib/bito-orders.js';
 import { srvBackupNow, srvSetCfg, srvView } from '../lib/srvops.js';
 import { salesView } from '../lib/salesweb.js';
-import { bitoStatView } from '../lib/bitostat.js';
+import { bitoStatPoll, bitoStatLastError } from '../lib/bitostat.js';
 import { mfCardSend, mfCfg, mfSetCfg, mfTest, mfView } from '../lib/feedback.js';
 import { reviewsSetCfg, reviewsTest, reviewsView } from '../lib/reviews.js';
 import { rivalsAdd, rivalsCheck, rivalsDel, rivalsView } from '../lib/rivals.js';
@@ -278,7 +278,11 @@ export default async function handler(req, res) {
       if (part === 'backlog') return res.status(200).json(await blView(s));
       if (part === 'border') return res.status(200).json(await boView(s));
       if (part === 'srv') return res.status(200).json(await srvView(s));
-      if (part === 'ombor') return res.status(200).json(await bitoStatView({ fresh: req.query?.refresh === '1' }));
+      if (part === 'ombor') {
+        const d = await bitoStatPoll({ fresh: req.query?.refresh === '1' });
+        if (!d.ok && !d.pending && !d.error && bitoStatLastError()) d.error = bitoStatLastError();
+        return res.status(200).json(d);
+      }
       if (part === 'savdo') return res.status(200).json(await salesView(String(req.query?.p || '7'), { fresh: req.query?.refresh === '1' }));
       return res.status(200).json(await rivalsView());
     } catch (err) {
