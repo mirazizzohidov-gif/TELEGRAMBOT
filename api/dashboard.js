@@ -140,6 +140,14 @@ export default async function handler(req, res) {
         if (!can(me.role, 'admin')) return deny();
         return res.status(200).json(await (await import('../lib/deadsale.js')).dsSetCfg(body || {}));
       }
+      if (/^dz_[a-z]+$/.test(String(action))) {
+        if (!can(me.role, 'admin')) return deny();
+        try {
+          return res.status(200).json(await (await import('../lib/deadsale.js')).dsAction(action, body || {}));
+        } catch (e) {
+          return res.status(200).json({ ok: false, message: e.message });
+        }
+      }
       if (action === 'deadsale_now' || action === 'top10_test' || action === 'top10_now') {
         if (!can(me.role, 'admin')) return deny();
         try {
@@ -225,7 +233,7 @@ export default async function handler(req, res) {
   }
   if (json) {
     const part = String(req.query?.part || '');
-    const tab = { '': 'report', story: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'ombor' }[part];
+    const tab = { '': 'report', story: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'aksiya', aksiya: 'aksiya' }[part];
     if (tab && !canTab(me, tab)) return denyTab();
   }
   if (json && req.query?.part === 'users') {
@@ -283,10 +291,10 @@ export default async function handler(req, res) {
       return res.status(500).json({ ok: false, error: err.message });
     }
   }
-  if (json && ['socsales', 'lastunits', 'reviews', 'rivals', 'mfeedback', 'backlog', 'border', 'srv', 'savdo', 'ombor', 'moliya', 'deadsale'].includes(String(req.query?.part))) {
+  if (json && ['socsales', 'lastunits', 'reviews', 'rivals', 'mfeedback', 'backlog', 'border', 'srv', 'savdo', 'ombor', 'moliya', 'deadsale', 'aksiya'].includes(String(req.query?.part))) {
     const part = String(req.query.part);
     // sales sums and rival prices: the owner (admin) only
-    if ((part === 'socsales' || part === 'rivals' || part === 'srv' || part === 'savdo' || part === 'ombor' || part === 'moliya' || part === 'deadsale') && !can(me.role, 'admin')) return deny();
+    if ((part === 'socsales' || part === 'rivals' || part === 'srv' || part === 'savdo' || part === 'ombor' || part === 'moliya' || part === 'deadsale' || part === 'aksiya') && !can(me.role, 'admin')) return deny();
     try {
       const s = await getSettingsSafe();
       if (part === 'socsales') return res.status(200).json(await socSales({ days: Number(req.query?.days) || 7 }));
@@ -296,7 +304,7 @@ export default async function handler(req, res) {
       if (part === 'backlog') return res.status(200).json(await blView(s));
       if (part === 'border') return res.status(200).json(await boView(s));
       if (part === 'srv') return res.status(200).json(await srvView(s));
-      if (part === 'deadsale') return res.status(200).json(await (await import('../lib/deadsale.js')).dsView(s));
+      if (part === 'deadsale' || part === 'aksiya') return res.status(200).json(await (await import('../lib/deadsale.js')).dsView(s, { offset: Number(req.query?.off) || 0, limit: 30, q: String(req.query?.q || '').slice(0, 60) }));
       if (part === 'moliya') return res.status(200).json(await finPoll(String(req.query?.p || '7'), { fresh: req.query?.refresh === '1' }));
       if (part === 'ombor') {
         const d = await bitoStatPoll({ fresh: req.query?.refresh === '1' });
