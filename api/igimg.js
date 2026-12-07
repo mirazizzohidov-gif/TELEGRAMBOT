@@ -7,6 +7,8 @@ import { getSettingsSafe } from '../lib/store.js';
 import { downloadImage, toStoryJpeg } from '../lib/story.js';
 import { applyWatermark, markStoryBytes } from '../lib/watermark.js';
 import { errText } from '../lib/util.js';
+import { createHash } from 'node:crypto';
+import { putMedia, readMedia, selfHosted } from '../lib/media.js';
 
 export default async function handler(req, res) {
   const d = String(req.query?.d || '');
@@ -16,8 +18,14 @@ export default async function handler(req, res) {
   try {
     if (o.k === 'thumb') {
       // dashboard cards: small WebP, cached by the CDN for a month
-      const sharp = (await import('sharp')).default;
-      const small = await sharp(await downloadImage(o.u)).rotate().resize(320, 320, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 72 }).toBuffer();
+      // serverda diskka keshlanadi (thumb/<sha1>.webp) — ikkinchi ochilish darhol
+      const rel = `thumb/${createHash('sha1').update(o.u).digest('hex')}.webp`;
+      let small = selfHosted() ? readMedia(rel) : null;
+      if (!small) {
+        const sharp = (await import('sharp')).default;
+        small = await sharp(await downloadImage(o.u)).rotate().resize(240, 240, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 70 }).toBuffer();
+        if (selfHosted()) try { putMedia(rel, small); } catch {}
+      }
       res.setHeader('Content-Type', 'image/webp');
       res.setHeader('Cache-Control', 'public, max-age=604800, s-maxage=2592000, immutable');
       return res.status(200).send(small);
