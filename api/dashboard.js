@@ -148,6 +148,14 @@ export default async function handler(req, res) {
           return res.status(200).json({ ok: false, message: e.message });
         }
       }
+      if (action === 'album_test' || action === 'album_now') {
+        if (!can(me.role, 'admin')) return deny();
+        try {
+          return res.status(200).json(await (await import('../lib/deadsale.js')).promoAlbum(await getSettingsSafe(), { test: action === 'album_test' }));
+        } catch (e) {
+          return res.status(200).json({ ok: false, message: e.message });
+        }
+      }
       if (action === 'deadsale_now' || action === 'top10_test' || action === 'top10_now') {
         if (!can(me.role, 'admin')) return deny();
         try {
