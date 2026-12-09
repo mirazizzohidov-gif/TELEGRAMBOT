@@ -320,7 +320,7 @@ export default async function handler(req, res) {
       if (part === 'backlog') return res.status(200).json(await blView(s));
       if (part === 'border') return res.status(200).json(await boView(s));
       if (part === 'srv') return res.status(200).json(await srvView(s));
-      if (part === 'deadsale' || part === 'aksiya') return res.status(200).json(await (await import('../lib/deadsale.js')).dsView(s, { offset: Number(req.query?.off) || 0, limit: 30, q: String(req.query?.q || '').slice(0, 60) }));
+      if (part === 'deadsale' || part === 'aksiya') return res.status(200).json(await (await import('../lib/deadsale.js')).dsView(s, { offset: Number(req.query?.off) || 0, limit: 30, q: String(req.query?.q || '').slice(0, 60), mode: String(req.query?.mode || '') }));
       if (part === 'moliya') return res.status(200).json(await finPoll(String(req.query?.p || '7'), { fresh: req.query?.refresh === '1' }));
       if (part === 'ombor') {
         const d = await bitoStatPoll({ fresh: req.query?.refresh === '1' });
