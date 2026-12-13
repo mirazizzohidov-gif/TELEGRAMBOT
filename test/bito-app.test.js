@@ -34,7 +34,7 @@ test('kalit faqat yoqilganda yaratiladi, noto\'g\'ri kalit rad etiladi', async (
   assert.equal(app.when, 'new');
   assert.ok(app.key.length >= 20);
   assert.equal(await bo.boAppAlarm('wrong-key'), null);
-  assert.deepEqual(await bo.boAppAlarm(app.key), { ok: true, on: true, acked: null, orders: [] });
+  assert.deepEqual(await bo.boAppAlarm(app.key), { ok: true, on: true, acked: null, ring: false, orders: [] });
 
   // eski sahifa app_on yubormasa — sozlama o'zgarmaydi, kalit saqlanadi
   await bo.boSetCfg({ chats: '-1001234567' });
@@ -45,11 +45,13 @@ test('kalit faqat yoqilganda yaratiladi, noto\'g\'ri kalit rad etiladi', async (
 
 test('kutilayotgan buyurtma ro\'yxatda; telefondan qabul qilinsa Telegram\'ga yoziladi', async () => {
   const { key } = (await bo.boView(await store.getSettings())).cfg.app;
-  await redis.hset(ACK, { 'B-77': { id: 'B-77', at: Date.now(), last: Date.now(), n: 0, text: '<b>Buyurtma</b> B-77', chats: ['-1001234567'] } });
+  await redis.hset(ACK, { 'B-77': { id: 'B-77', at: Date.now(), last: Date.now(), n: 0, text: '<b>Buyurtma</b> B-77', chats: ['-1001234567'], imgs: ['https://files.bito.uz/a.jpg'] } });
   const r = await bo.boAppAlarm(key);
   assert.equal(r.orders.length, 1);
+  assert.equal(r.ring, true);
   assert.equal(r.orders[0].id, 'B-77');
   assert.equal(r.orders[0].text, 'Buyurtma B-77');
+  assert.deepEqual(r.orders[0].imgs, ['https://files.bito.uz/a.jpg']);
 
   sent.length = 0;
   const done = await bo.boAppAlarm(key, 'B-77');
@@ -66,12 +68,18 @@ test('«shoshilinch» rejimida faqat shoshilinchga o\'tganlari jiringlaydi', asy
     yangi: { id: 'yangi', at: Date.now(), text: 'yangi', chats: [] },
     eski: { id: 'eski', at: Date.now() - 600_000, esc: Date.now(), text: 'eski', chats: [] },
   });
-  assert.deepEqual((await bo.boAppAlarm(key)).orders.map((o) => o.id), ['eski']);
+  const r = await bo.boAppAlarm(key);
+  // ro'yxatda ikkalasi ham ko'rinadi, lekin faqat shoshilinchga o'tgani jiringlaydi
+  assert.deepEqual(r.orders.map((o) => [o.id, o.ring]), [['eski', true], ['yangi', false]]);
+  assert.equal(r.ring, true);
   await redis.hdel(ACK, 'yangi', 'eski');
 });
 
 test('sinov qo\'ng\'irog\'i ro\'yxatga tushadi va qabul qilinganda o\'chadi', async () => {
   const { key } = (await bo.boView(await store.getSettings())).cfg.app;
+  await bo.boSetCfg({ chats: '-1001234567', app_on: false });
+  assert.equal((await bo.boAppTest()).ok, false);
+  await bo.boSetCfg({ chats: '-1001234567', app_on: true });
   assert.equal((await bo.boAppTest()).ok, true);
   const r = await bo.boAppAlarm(key);
   assert.equal(r.orders.length, 1);
