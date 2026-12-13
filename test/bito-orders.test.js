@@ -56,7 +56,7 @@ globalThis.fetch = async (url, opts = {}) => {
   return { ok: false, status: 404, text: async () => JSON.stringify({ code: 404, message: 'no' }) };
 };
 
-const { PHOTO_MAX, acceptBitoOrder, collectOrderImageUrls, formatBitoOrder, keepBitoOrdersFresh, notifyBitoOrder, orderImageUrls, pollBitoOrders } = await import('../lib/bito-orders.js');
+const { PHOTO_MAX, acceptBitoOrder, addSkus, collectOrderImageUrls, formatBitoOrder, keepBitoOrdersFresh, notifyBitoOrder, orderImageUrls, pollBitoOrders } = await import('../lib/bito-orders.js');
 
 const sentTo = () => calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.body.chat_id));
 
@@ -88,6 +88,15 @@ test('format: Uzbek message keeps id, customer, items, sum, time, phone and link
   assert.equal(text.includes('super-secret-key'), false);
   assert.equal(text.includes('bot-token'), false);
   assert.equal(text.includes('do-not-copy'), false);
+});
+
+test('format: SKU har bir mahsulot oldida ko\'rinadi', async () => {
+  const order = { number: '9', products: [{ product_id: 'p1', amount: 1 }, { product: { name: 'Stiker', sku: 'ST-7' }, amount: 3 }, { name: 'Noma\'lum', amount: 1 }] };
+  await addSkus(order, async (id) => (id === 'p1' ? { _id: 'p1', name: 'Krujka', sku: 10425 } : null));
+  const text = formatBitoOrder(order);
+  assert.match(text, /• \[<code>10425<\/code>\] Krujka — 1 dona/);
+  assert.match(text, /• \[<code>ST-7<\/code>\] Stiker — 3 dona/);
+  assert.match(text, /• Noma'lum — 1 dona/);
 });
 
 test('format: absent fields are left out', () => {
