@@ -3,7 +3,7 @@
 // that rejects the message does not fail the request.
 
 import { waitUntil } from '@vercel/functions';
-import { acceptBitoOrder, keepBitoOrdersFresh } from '../lib/bito-orders.js';
+import { acceptBitoOrder, boAppAlarm, keepBitoOrdersFresh } from '../lib/bito-orders.js';
 import { checkCron, readBody } from '../lib/request.js';
 import { hasRedis } from '../lib/store.js';
 
@@ -12,6 +12,18 @@ const looksLikeOrder = (b) => b && typeof b === 'object' && (b._id || b.id || b.
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ ok: false, error: 'Use GET or POST' });
+  }
+  // 📱 Mixpodarok Alarm ilovasi: o'z kaliti bilan (cron sirri kerak emas)
+  if (req.query?.alarm) {
+    try {
+      const r = await boAppAlarm(String(req.query.alarm), req.method === 'POST' ? String(req.query.ack || '') : '');
+      if (!r) return res.status(403).json({ ok: false, error: 'bad key' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json(r);
+    } catch (err) {
+      console.error('bito-orders alarm', err);
+      return res.status(500).json({ ok: false, error: err.message });
+    }
   }
   if (!checkCron(req, res)) return;
   if (!process.env.BOT_TOKEN || !hasRedis()) {

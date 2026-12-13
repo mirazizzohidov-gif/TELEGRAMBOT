@@ -19,7 +19,7 @@ import { vpostCancel, vpostCaption, vpostRetry, vpostStart, vpostView } from '..
 import { socSales } from '../lib/socsales.js';
 import { lastNow, lastSetCfg, lastView } from '../lib/lastunits.js';
 import { blPost, blSetCfg, blView } from '../lib/backlog.js';
-import { boAckFromDash, boPoTest, boSetCfg, boTest, boView } from '../lib/bito-orders.js';
+import { boAckFromDash, boAppNewKey, boAppTest, boPoTest, boSetCfg, boTest, boView } from '../lib/bito-orders.js';
 import { srvBackupNow, srvSetCfg, srvView } from '../lib/srvops.js';
 import { salesView } from '../lib/salesweb.js';
 import { bitoStatPoll, bitoStatLastError } from '../lib/bitostat.js';
@@ -185,6 +185,8 @@ export default async function handler(req, res) {
       if (action === 'bo_cfg') return res.status(200).json(await boSetCfg(body || {}));
       if (action === 'bo_test') return res.status(200).json(await boTest(await getSettingsSafe()).catch((e) => ({ ok: false, message: e.message })));
       if (action === 'bo_potest') return res.status(200).json(await boPoTest(await getSettingsSafe()));
+      if (action === 'bo_apptest') return res.status(200).json(await boAppTest().catch((e) => ({ ok: false, message: e.message })));
+      if (action === 'bo_appkey') return res.status(200).json(await boAppNewKey());
       if (action === 'bo_ack') return res.status(200).json(await boAckFromDash(String(body?.key || '')));
       if (action === 'bl_cfg') return res.status(200).json(await blSetCfg(body || {}));
       if (action === 'bl_post') return res.status(200).json(await blPost(String(body?.pid || ''), await getSettingsSafe()).catch((e) => ({ ok: false, message: e.message })));
