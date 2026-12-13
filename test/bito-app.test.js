@@ -34,7 +34,9 @@ test('kalit faqat yoqilganda yaratiladi, noto\'g\'ri kalit rad etiladi', async (
   assert.equal(app.when, 'new');
   assert.ok(app.key.length >= 20);
   assert.equal(await bo.boAppAlarm('wrong-key'), null);
-  assert.deepEqual(await bo.boAppAlarm(app.key), { ok: true, on: true, acked: null, ring: false, orders: [] });
+  const first = await bo.boAppAlarm(app.key);
+  assert.equal(first.ring, false);
+  assert.deepEqual(first.orders, []);
 
   // eski sahifa app_on yubormasa — sozlama o'zgarmaydi, kalit saqlanadi
   await bo.boSetCfg({ chats: '-1001234567' });
@@ -59,6 +61,13 @@ test('kutilayotgan buyurtma ro\'yxatda; telefondan qabul qilinsa Telegram\'ga yo
   assert.deepEqual(done.orders, []);
   assert.equal(await redis.hget(ACK, 'B-77'), null);
   assert.ok(sent.some((m) => m.method === 'sendMessage' && /B-77 qabul qilindi — telefon \(ilova\)/.test(m.body.text)));
+  // 📜 tarixda qoladi: sana-vaqt, kim qabul qilgani va rasmlari bilan
+  const h = done.history[0];
+  assert.equal(h.id, 'B-77');
+  assert.equal(h.by, 'telefon (ilova)');
+  assert.equal(h.ok, true);
+  assert.ok(h.done >= h.at && h.at > 0);
+  assert.deepEqual(h.imgs, ['https://files.bito.uz/a.jpg']);
 });
 
 test('«shoshilinch» rejimida faqat shoshilinchga o\'tganlari jiringlaydi', async () => {
@@ -96,4 +105,13 @@ test('yangi kalit eskisini bekor qiladi', async () => {
   assert.notEqual(now, old);
   assert.equal(await bo.boAppAlarm(old), null);
   assert.ok(await bo.boAppAlarm(now));
+});
+
+test('Telegram\'da qabul qilingani ham tarixga yoziladi', async () => {
+  const { key } = (await bo.boView(await store.getSettings())).cfg.app;
+  await redis.hset(ACK, { 'B-88': { id: 'B-88', at: Date.now() - 60_000, text: 'B-88', chats: [] } });
+  await bo.ackBitoOrder({ id: 'cb1', data: 'boa:B-88', from: { first_name: 'Ali' } });
+  const r = await bo.boAppAlarm(key);
+  assert.equal(r.history[0].id, 'B-88');
+  assert.equal(r.history[0].by, 'Ali (Telegram)');
 });
