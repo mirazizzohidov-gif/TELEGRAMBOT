@@ -7,6 +7,7 @@ import { createReadStream } from 'node:fs';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, dirname, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 
@@ -79,14 +80,43 @@ function parseBody(buf, type = '') {
   return buf;
 }
 
-function addHelpers(res) {
+// Text answers (the 300 KB dashboard page, JSON) go gzipped when the browser accepts it. The big page is
+// the same string every time, so its gzipped copy is kept.
+const GZ_MIN = 1024;
+const gzCache = new Map();
+function endBody(req, res, body) {
+  const type = String(res.getHeader('content-type') || '');
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
+  if (
+    buf.length < GZ_MIN ||
+    res.getHeader('content-encoding') ||
+    !/^(text\/|application\/json)/.test(type) ||
+    !/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))
+  ) {
+    return res.end(buf);
+  }
+  let gz = typeof body === 'string' && body.length > 100000 ? gzCache.get(body) : null;
+  if (!gz) {
+    gz = gzipSync(buf, { level: 6 });
+    if (typeof body === 'string' && body.length > 100000) {
+      if (gzCache.size > 8) gzCache.clear();
+      gzCache.set(body, gz);
+    }
+  }
+  res.setHeader('content-encoding', 'gzip');
+  res.setHeader('vary', 'Accept-Encoding');
+  res.setHeader('content-length', String(gz.length));
+  return res.end(gz);
+}
+
+function addHelpers(req, res) {
   res.status = (code) => {
     res.statusCode = code;
     return res;
   };
   res.json = (obj) => {
     if (!res.getHeader('content-type')) res.setHeader('content-type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify(obj));
+    endBody(req, res, JSON.stringify(obj));
     return res;
   };
   res.send = (body) => {
@@ -97,7 +127,7 @@ function addHelpers(res) {
     }
     if (typeof body === 'object') return res.json(body);
     if (!res.getHeader('content-type')) res.setHeader('content-type', 'text/html; charset=utf-8');
-    res.end(String(body));
+    endBody(req, res, String(body));
     return res;
   };
   res.redirect = (a, b) => {
@@ -156,10 +186,20 @@ function serveMedia(req, res, rel) {
 }
 
 const server = createServer(async (req, res) => {
-  addHelpers(res);
+  addHelpers(req, res);
   const url = new URL(req.url, 'http://localhost');
   try {
     const m = url.pathname.match(/^\/api\/([A-Za-z0-9_\-/]+?)\/?$/);
+    if (m && m[1] === 'dashboard') {
+      // sekin javoblar jurnalga: journalctl -u mixbot | grep slow  (kalit yozilmaydi)
+      const started = Date.now();
+      res.on('finish', () => {
+        const ms = Date.now() - started;
+        if (ms < 1500) return;
+        const q = url.searchParams;
+        console.log(`slow ${req.method} /api/dashboard ${q.get('action') ? 'action=' + q.get('action') : 'part=' + (q.get('part') || (q.get('format') ? 'report' : 'page'))} ${ms}ms`);
+      });
+    }
     if (m) {
       const fn = await loadHandler(m[1]);
       if (!fn) return res.status(404).json({ ok: false, error: 'Not found' });

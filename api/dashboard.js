@@ -1,4 +1,5 @@
 import { collectDashboard, dashboardKey, dashboardUrl } from '../lib/dashboard.js';
+import { createHash } from 'node:crypto';
 import { DASHBOARD_HTML, LOCKED_HTML, SENT_HTML } from '../lib/dashboard-page.js';
 import { notifyAdmins } from '../lib/report.js';
 import { hasRedis, once } from '../lib/store.js';
@@ -36,6 +37,9 @@ import { getSettingsSafe, updateSettings } from '../lib/store.js';
 import { storyNow, storyQueueItems } from '../lib/storyweb.js';
 import { igCarouselNow, igQueue, igQueueAction, igStats, igCheckAccount, igClearQueue, igManual, igMusicAdd, igMusicDel, igPreview, igRemoveToken, igSearch, igSetCfg, igSetToken, igView } from '../lib/ig.js';
 
+// the key-less page is the same until the next deploy: the browser keeps it and only asks "changed?" (304)
+const PAGE_ETAG = `"${createHash('sha1').update(DASHBOARD_HTML).digest('hex').slice(0, 20)}"`;
+
 // "📊 Dashboard": GET /api/dashboard?k=<key> -> the page; &format=json -> its data.
 // GET /api/dashboard?send=1 -> the secret link goes to the admins in Telegram (at most once a minute).
 export default async function handler(req, res) {
@@ -71,7 +75,12 @@ export default async function handler(req, res) {
   const k = String(req.query?.k || '');
   const json = req.query?.format === 'json';
   // kalit manzil satridan olib tashlangan (sahifa uni brauzerda saqlaydi): statik sahifa, ma'lumot kalit bilan so'raladi
-  if (!k && !json && !isPost && req.query?.app === '1') return html(200, DASHBOARD_HTML);
+  if (!k && !json && !isPost && req.query?.app === '1') {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('ETag', PAGE_ETAG);
+    if (String(req.headers?.['if-none-match'] || '') === PAGE_ETAG) return res.status(304).end();
+    return html(200, DASHBOARD_HTML);
+  }
   // 👑 admin (owner link) · 🛠 manage · 👁 view (lib/access.js)
   const me = await roleOf(k).catch(() => null);
   if (!me) {
