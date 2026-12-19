@@ -23,6 +23,7 @@ import { blPost, blSetCfg, blView } from '../lib/backlog.js';
 import { boAckFromDash, boAppNewKey, boAppTest, boPoTest, boSetCfg, boTest, boView } from '../lib/bito-orders.js';
 import { srvBackupNow, srvSetCfg, srvView } from '../lib/srvops.js';
 import { salesView } from '../lib/salesweb.js';
+import { ordersView } from '../lib/ordersweb.js';
 import { bitoStatPoll, bitoStatLastError } from '../lib/bitostat.js';
 import { finPoll } from '../lib/bitofin.js';
 import { mfCardSend, mfCfg, mfSetCfg, mfTest, mfView } from '../lib/feedback.js';
@@ -260,7 +261,7 @@ export default async function handler(req, res) {
   }
   if (json) {
     const part = String(req.query?.part || '');
-    const tab = { '': 'report', story: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'aksiya', aksiya: 'aksiya' }[part];
+    const tab = { '': 'report', story: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'aksiya', aksiya: 'aksiya', orders: 'orders' }[part];
     if (tab && !canTab(me, tab)) return denyTab();
   }
   if (json && req.query?.part === 'users') {
@@ -279,6 +280,13 @@ export default async function handler(req, res) {
       // per-warehouse table not read fully yet: read some more now (the tick reads the rest)
       if (!(await whState().catch(() => ({}))).last_full_at) await whSync({ deadline: Date.now() + 20000 }).catch(() => null);
       return res.status(200).json({ ok: true, ...(await soldItems(String(req.query?.wh || 'shop'))) });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+  if (json && req.query?.part === 'orders') {
+    try {
+      return res.status(200).json(await ordersView({ days: Number(req.query?.days) || 3, fresh: req.query?.refresh === '1' }));
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
     }
