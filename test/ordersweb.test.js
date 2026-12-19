@@ -22,7 +22,7 @@ test('orderRow: mahsulot, soat, telefon; «Client» nomi yashiriladi', () => {
   assert.equal(o.phone, '+998934920509');
   assert.equal(o.customer, '');
   assert.equal(o.at, Date.parse('2026-12-19T14:34:01.802Z'));
-  assert.deepEqual(o.items, [{ name: 'Nestcafe bakal', qty: 3, price: 18750, sum: 56250 }]);
+  assert.deepEqual(o.items, [{ name: 'Nestcafe bakal', qty: 3, price: 18750, sum: 56250, img: '' }]);
 });
 
 test('Telegram xabarida buyurtma manbasi', () => {
