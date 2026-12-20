@@ -366,3 +366,33 @@ test('model kodi: «-» — kodsiz; almashtirilsa nomdagi eski kod ham almashadi
   assert.equal(ab.nextField({ code: '', code_done: true, cost: 1, retail: 2, qty: 0, category_id: 'c', name: 'n' }), null);
   assert.equal(ab.nextField({ cost: 1 }), 'code');
 });
+
+test('chakana / ulgurji tannarxdan past — ogohlantiriladi, tasdiqlanmaguncha saqlanmaydi', async () => {
+  assert.equal(ab.lowPrice({ cost: 100000, retail: 90000 }, { markup: 25 }), "chakana 90 000 so'm tannarxdan (100 000 so'm) past");
+  assert.equal(ab.lowPrice({ cost: 100000, retail: 120000 }, { markup: 25 }), null);
+  assert.match(ab.lowPrice({ cost: 100000, retail: 120000 }, { markup: -20 }), /^ulgurji 96 000/);
+
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'] });
+  const cfg = await ab.getCfg();
+  tgCalls = [];
+  bitoCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'lp1' }], caption: 'K1 tan 100000' } }), cfg);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'l0', from: FROM, message: { chat: CHAT, message_id: 5 }, data: 'ab:cat:cat-lego' } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Chakana narxni yozing/);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '90000' } }), cfg);
+  const warn = sent('sendMessage').at(-1).body;
+  assert.match(warn.text, /Diqqat: chakana 90 000 so'm tannarxdan \(100 000 so'm\) past/);
+  assert.deepEqual(warn.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ['ab:ask:retail', 'ab:ask:cost', 'ab:lowok']);
+  assert.match(sent('editMessageCaption').at(-1).body.caption, /🔻 Diqqat: chakana 90 000/);
+  // «Ha, to'g'ri» → soni so'raladi
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'l1', from: FROM, message: { chat: CHAT, message_id: 6 }, data: 'ab:lowok' } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Nechta dona/);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '1' } }), cfg);
+  assert.match(tgCalls.at(-1).body.caption, /\(siz tasdiqladingiz\)/);
+  // chakana o'zgartirilsa — yana so'raladi, tasdiqsiz saqlanmaydi
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'l2', from: FROM, message: { chat: CHAT }, data: 'ab:ask:retail' } }), cfg);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '80000' } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Diqqat: chakana 80 000/);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'l3', from: FROM, message: { chat: CHAT }, data: 'ab:save' } }), cfg);
+  assert.equal(bitoCalls.filter((c) => c.path === '/product/create').length, 0);
+});
