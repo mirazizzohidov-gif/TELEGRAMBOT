@@ -65,12 +65,13 @@ let tgCalls = [];
 let bitoCalls = [];
 let nextMsg = 100;
 let anthropicCalls = [];
+let geminiImageCalls = [];
 let claudeIn = 9000;
 const products = [{ _id: 'p0', sku: '678330', created_at: '2026-12-20T00:00:00Z' }];
 
 globalThis.fetch = async (url, opts = {}) => {
   url = String(url);
-  const body = opts.body ? JSON.parse(opts.body) : {};
+  const body = typeof opts.body === 'string' ? JSON.parse(opts.body) : opts.body instanceof FormData ? Object.fromEntries([...opts.body.entries()].filter(([, v]) => typeof v === 'string')) : {};
   const ok = (data) => new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
   if (url.startsWith('https://api.telegram.org/file/')) return new Response(JPEG);
   if (url.startsWith('https://api.telegram.org/bot')) {
@@ -78,10 +79,15 @@ globalThis.fetch = async (url, opts = {}) => {
     tgCalls.push({ method, body });
     if (method === 'getFile') return ok({ ok: true, result: { file_path: 'photos/1.jpg' } });
     if (method === 'getMe') return ok({ ok: true, result: { username: 'mix_add_bot' } });
+    if (opts.body instanceof FormData) return ok({ ok: true, result: { message_id: nextMsg++, photo: [{ file_id: 'gen-s' }, { file_id: `gen${nextMsg}` }] } });
     return ok({ ok: true, result: { message_id: nextMsg++ } });
   }
   if (url.includes('generativelanguage.googleapis.com')) {
     if (url.includes('/models?') || url.endsWith('/models')) return ok({ models: [] });
+    if (url.includes('-image:generateContent')) {
+      geminiImageCalls.push({ url, body });
+      return ok({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: JPEG.toString('base64') } }] } }], usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 1290 } });
+    }
     const reply = { name: 'Roblox konstruktor to\'plami', categories: ['cat-lego', 'nope'], description: 'Bayramlar… Yaqinlaringiz uchun ajoyib sovg‘a!' };
     return ok({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] });
   }
@@ -234,4 +240,62 @@ test('bir nechta rasm: albom va «🖼 Rasm qo\'shish»', async () => {
   assert.equal(bitoCalls.filter((c) => c.path === '/file/upload').length, 4);
   assert.equal(bitoCalls.find((c) => c.path === '/product/create').body.images.length, 4);
   assert.match(sent('editMessageText').at(-1).body.text, /4 ta rasm qo'shildi/);
+});
+
+test('🎨 Foto tayyorlash: rasm chiziladi, asosiy bo\'ladi, asl rasm ikkinchi; chegara oshsa so\'raladi', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'], photo_on: true, photo_max_cents: 5 });
+  let cfg = await ab.getCfg();
+  tgCalls = [];
+  bitoCalls = [];
+  geminiImageCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'raw1' }], caption: 'tan 1000 chakana 2000 soni 1' } }), cfg);
+  assert.equal(geminiImageCalls.length, 1);
+  assert.match(geminiImageCalls[0].url, /gemini-3\.1-flash-image:generateContent/);
+  assert.deepEqual(geminiImageCalls[0].body.generationConfig.responseModalities, ['IMAGE']);
+  assert.match(geminiImageCalls[0].body.contents[0].parts[0].text, /Roblox konstruktor to'plami/);
+  let d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.orig_photo, 'raw1');
+  assert.equal(d.photo, d.gen_photo);
+  assert.match(sent('editMessageCaption').at(-1).body.caption, /Rasmlar: 2 ta \(asosiysi — 🎨 tayyor rasm\)[\s\S]*🎨 Gemini 3\.1 Flash Image: \$0\.045/);
+  const log = await redis.lrange(store.K.flag('addbot:spend:log'), 0, 0);
+  assert.equal(log[0].provider, 'gemini-image');
+  assert.equal(log[0].usd, 0.045);
+  assert.equal(log[0].out, 1290);
+  // «↩️ Asl rasm asosiy»
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q30', from: FROM, message: { chat: CHAT }, data: 'ab:ph:swap' } }), cfg);
+  d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.photo, 'raw1');
+  assert.equal(sent('editMessageMedia').at(-1).body.media.media, 'raw1');
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q31', from: FROM, message: { chat: CHAT }, data: 'ab:save' } }), cfg);
+  assert.equal(bitoCalls.filter((c) => c.path === '/file/upload').length, 2);
+  assert.match(sent('editMessageText').at(-1).body.text, /2 ta rasm qo'shildi/);
+
+  // chegara 1 sent: avval so'raydi, «⏭» bosilsa chizilmaydi
+  await redis.set(store.K.flag('addbot:cfg'), { ...cfg, photo_max_cents: 1 });
+  cfg = await ab.getCfg();
+  geminiImageCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'raw2' }], caption: '' } }), cfg);
+  assert.equal(geminiImageCalls.length, 0);
+  assert.match(sent('sendMessage').at(-1).body.text, /chegaradan \(1 sent\) qimmat\. Rozimisiz\?/);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q32', from: FROM, message: { chat: CHAT }, data: 'ab:ph:no' } }), cfg);
+  assert.equal(geminiImageCalls.length, 0);
+  assert.equal(sent('sendPhoto').at(-1).body.photo, 'raw2');
+  // «🎨 Qayta tayyorlash» → so'raydi → Ha
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q33', from: FROM, message: { chat: CHAT }, data: 'ab:ph:again' } }), cfg);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q34', from: FROM, message: { chat: CHAT }, data: 'ab:ph:yes' } }), cfg);
+  assert.equal(geminiImageCalls.length, 1);
+  d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.orig_photo, 'raw2');
+  assert.equal(d.photo, d.gen_photo);
+});
+
+test('🎨 sozlamalar: model almashsa narx o\'zi qo\'yiladi', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS });
+  const r = await ab.setCfg({ photo_on: true, photo_model: 'gemini-3-pro-image', photo_cents: '4.5', photo_max_cents: '15' });
+  assert.equal(r.ok, true, r.message);
+  const c = await ab.getCfg();
+  assert.equal(c.photo_model, 'gemini-3-pro-image');
+  assert.equal(c.photo_cents, 13.4);
+  assert.equal(c.photo_max_cents, 15);
+  assert.equal((await ab.setCfg({ photo_model: 'bad model!' })).ok, false);
 });
