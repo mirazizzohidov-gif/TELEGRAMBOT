@@ -83,6 +83,7 @@ globalThis.fetch = async (url, opts = {}) => {
     return ok({ ok: true, result: { message_id: nextMsg++ } });
   }
   if (url.includes('generativelanguage.googleapis.com')) {
+    if (String(opts.headers?.['x-goog-api-key'] || '').startsWith('BAD')) return new Response(JSON.stringify({ error: { status: 'INVALID_ARGUMENT', message: 'API key not valid.' } }), { status: 400 });
     if (url.includes('/models?') || url.endsWith('/models')) return ok({ models: [] });
     if (url.includes('-image:generateContent')) {
       geminiImageCalls.push({ url, body });
@@ -335,6 +336,19 @@ test('✍️ Rasm uchun ko\'rsatma: yozilsa rasm qayta tayyorlanadi, «-» o\'ch
   assert.equal(geminiImageCalls.length, 2);
   d = await redis.get(store.K.flag('addbot:draft:555'));
   assert.equal(d.photo_note, '');
+});
+
+test('🎨 Gemini kaliti: yangi «AQ.» ko\'rinishi ham qabul qilinadi, ishlamaydigan kalit Google javobi bilan rad etiladi', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS });
+  const aq = 'AQ.Ab8RN6' + 'x'.repeat(40);
+  const r = await ab.setCfg({ photo_key: aq });
+  assert.equal(r.ok, true, r.message);
+  assert.equal((await ab.getCfg()).photo_key, aq);
+  assert.equal((await ab.setCfg({ photo_key: 'AIza' + 'y'.repeat(35) })).ok, true);
+  const bad = await ab.setCfg({ photo_key: 'BAD' + 'z'.repeat(36) });
+  assert.equal(bad.ok, false);
+  assert.match(bad.message, /ishlamadi: 400 INVALID_ARGUMENT API key not valid/);
+  assert.equal((await ab.setCfg({ photo_key: 'bor bo\'sh joy' })).ok, false);
 });
 
 test('🎨 sozlamalar: model almashsa narx o\'zi qo\'yiladi', async () => {
