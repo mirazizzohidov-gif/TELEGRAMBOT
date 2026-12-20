@@ -222,6 +222,10 @@ export default async function handler(req, res) {
       if (action === 'warn_stockcfg') return res.status(200).json(await stockCfgSet(body || {}));
       if (action === 'igdm_cfg') return res.status(200).json(await igdmSetCfg(body || {}));
       if (action === 'igdm_keys') return res.status(200).json(await setAiKeys(body || {}));
+      if (action === 'addbot_cfg') {
+        if (!can(me.role, 'admin')) return deny();
+        return res.status(200).json(await (await import('../lib/addbot.js')).setCfg(body || {}, String(req.headers['x-forwarded-host'] || req.headers.host || '')).catch((e) => ({ ok: false, message: e.message })));
+      }
       if (action === 'igdm_bito') return res.status(200).json(await bitoSet(body || {}));
       if (action === 'igdm_bito_check') return res.status(200).json(await bitoCheck());
       if (action === 'igdm_prof') return res.status(200).json(await chatSetProfile(body || {}));
@@ -364,6 +368,14 @@ export default async function handler(req, res) {
       const s = await getSettingsSafe();
       await loadAiKeys({ force: true }).catch(() => {});
       return res.status(200).json({ ...(await igdmView(s)), chat: { ...chatView(s), profiles: await chatProfilesView(s), stats: await chatStats() }, keys: await aiKeysView(), bito: await bitoView() });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+  if (json && req.query?.part === 'addbot') {
+    if (!can(me.role, 'admin')) return deny();
+    try {
+      return res.status(200).json(await (await import('../lib/addbot.js')).cfgView());
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
     }

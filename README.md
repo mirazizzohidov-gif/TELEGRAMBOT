@@ -379,6 +379,12 @@ Botga mahsulot **rasmi** yuborilsa, bot uni BITO'dan topadi:
 
 Qidiruv 30–60 soniya olishi mumkin (bot "🔎 Qidiryapman..." deb turadi). Admin panel → 🤖 AI tavsif → **📷 Rasm bo'yicha qidiruv: ✅/❌**. Guruhda rasm ko'rinishi uchun bot admin bo'lishi yoki rasm botning xabariga javob qilib yuborilishi kerak. Kunlik hisobotda: qidiruvlar soni, topilmaganlar, xatolar.
 
+### 📦 Mahsulot qo'shish boti (alohida bot)
+
+Asosiy botdan alohida Telegram bot (`/api/addbot`): mahsulot rasmi yuboriladi → Gemini nom, BITO kategoriyasi va «Yandex uchun izoh»ni to'ldiradi → kartochkadagi tugmalar bilan 💰 tannarx, 🏷 chakana, 🔢 soni kiritiladi (rasm tagiga `R8014 tan 77000 chakana 155000 soni 1` deb yozsa ham bo'ladi) → «✅ Saqlash»: rasm `/file/upload` bilan yuklanadi, `/product/create` (chakana, ulgurji = chakana + ustama %, tannarx, MXIK, qadoq kodi), keyin `/purchase/create` (state `done`, `is_auto_income`) bilan omborga kirim qilinadi.
+
+Sozlash: @BotFather'da yangi bot → dashboard → ✈️ Telegram → «📦 Mahsulot qo'shish boti»: token, «Yoqilgan», foydalanuvchi ID'lari (ruxsatsiz odam yozsa, bot ID'sini aytadi), ustama % (25), ombor, ta'minotchi. Saqlanganda webhook shu domenga ulanadi. Env bilan almashtirish mumkin: `BITO_WHOLESALE_PRICE_ID`, `BITO_RETAIL_PRICE_ID`, `BITO_COST_PRICE_ID`, `BITO_SUPPLIER_ID`, `BITO_RESPONSIBLE_ID`, `BITO_MEASURE_ID`, `BITO_CURRENCY_ID`.
+
 ### 🔔 Kelganda xabar ber (mijozlar uchun)
 
 Mijoz botga shaxsiy chatda mahsulot nomi, SKU yoki shtrix-kodini yozadi — bot rasm, narx (chegirma bilan) va bor-yo'qligini ko'rsatadi (5 tagacha). Mahsulot hozir yo'q bo'lsa **"🔔 Kelganda xabar ber"** tugmasi chiqadi. Mahsulot qayta kelishi bilan (skaner 0 → >0 ni ko'rganda, avtopost yoqilgan-yoqilmaganidan qat'i nazar) bot har bir kutayotgan mijozga shaxsan yozadi: "🔔 Siz kutgan mahsulot keldi!", narx, qoldiq va "🛒 Buyurtma berish" tugmasi; obuna shu bilan tugaydi.
