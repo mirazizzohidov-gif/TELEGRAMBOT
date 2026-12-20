@@ -337,8 +337,11 @@ test('ketma-ket: tannarx → chakana → soni, keyin «Saqlash» / «O\'zgartiri
   await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: "155 000 so'm" } }), cfg);
   assert.match(sent('sendMessage').at(-1).body.text, /Nechta dona/);
   await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '1' } }), cfg);
-  assert.match(sent('sendMessage').at(-1).body.text, /Kartochkani tekshiring/);
-  const kb = sent('editMessageCaption').at(-1).body.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+  // tayyor kartochka pastda yangidan: eskisi o'chiriladi
+  assert.ok(sent('deleteMessage').length > 0);
+  assert.equal(tgCalls.at(-1).method, 'sendPhoto');
+  assert.match(tgCalls.at(-1).body.caption, /Soni: 1 dona[\s\S]*Hammasi tayyor/);
+  const kb = tgCalls.at(-1).body.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
   assert.deepEqual(kb, ['ab:save', 'ab:edit', 'ab:cancel']);
   assert.equal(bitoCalls.filter((c) => c.path === '/product/create').length, 0); // o'zi saqlamaydi
   // ✏️ O'zgartirish → maydon tugmalari → chakana → qaytadan asosiy tugmalar
@@ -346,7 +349,8 @@ test('ketma-ket: tannarx → chakana → soni, keyin «Saqlash» / «O\'zgartiri
   assert.ok(sent('editMessageCaption').at(-1).body.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'ab:ask:retail'));
   await ab.handleAddbotUpdate(upd({ callback_query: { id: 'w3', from: FROM, message: { chat: CHAT }, data: 'ab:ask:retail' } }), cfg);
   await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '150000' } }), cfg);
-  const last = sent('editMessageCaption').at(-1).body;
+  assert.equal(tgCalls.at(-1).method, 'sendPhoto');
+  const last = tgCalls.at(-1).body;
   assert.match(last.caption, /Chakana: 150 000/);
   assert.equal(last.reply_markup.inline_keyboard[0][0].callback_data, 'ab:save');
 });
