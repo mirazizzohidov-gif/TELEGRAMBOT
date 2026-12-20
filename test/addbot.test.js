@@ -66,6 +66,10 @@ let bitoCalls = [];
 let nextMsg = 100;
 let anthropicCalls = [];
 let geminiImageCalls = [];
+let embedCalls = [];
+let embedQueue = [];
+const vecOf = (k) => Array.from({ length: 768 }, (_, i) => (i === k ? 1 : i === k + 1 ? 0.3 : 0));
+const nextEmbed = () => embedQueue.shift() || vecOf(0);
 let claudeIn = 9000;
 const products = [{ _id: 'p0', sku: '678330', created_at: '2026-12-20T00:00:00Z' }];
 
@@ -74,6 +78,7 @@ globalThis.fetch = async (url, opts = {}) => {
   const body = typeof opts.body === 'string' ? JSON.parse(opts.body) : opts.body instanceof FormData ? Object.fromEntries([...opts.body.entries()].filter(([, v]) => typeof v === 'string')) : {};
   const ok = (data) => new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
   if (url.startsWith('https://api.telegram.org/file/')) return new Response(JPEG);
+  if (url.includes('/uploads/')) return new Response(JPEG);
   if (url.startsWith('https://api.telegram.org/bot')) {
     const method = url.split('/').pop();
     tgCalls.push({ method, body });
@@ -84,6 +89,10 @@ globalThis.fetch = async (url, opts = {}) => {
   }
   if (url.includes('generativelanguage.googleapis.com')) {
     if (url.includes('/models?') || url.endsWith('/models')) return ok({ models: [] });
+    if (url.includes(':embedContent')) {
+      embedCalls.push({ url, body });
+      return ok({ embedding: { values: nextEmbed() } });
+    }
     if (url.includes('-image:generateContent')) {
       geminiImageCalls.push({ url, body });
       return ok({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: JPEG.toString('base64') } }] } }], usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 1290 } });
@@ -395,4 +404,61 @@ test('chakana / ulgurji tannarxdan past — ogohlantiriladi, tasdiqlanmaguncha s
   assert.match(sent('sendMessage').at(-1).body.text, /Diqqat: chakana 80 000/);
   await ab.handleAddbotUpdate(upd({ callback_query: { id: 'l3', from: FROM, message: { chat: CHAT }, data: 'ab:save' } }), cfg);
   assert.equal(bitoCalls.filter((c) => c.path === '/product/create').length, 0);
+});
+
+test('🔎 rasm indeksi: vektor, qidiruv, /qidir va takror ogohlantirishi', async () => {
+  const idx = await import('../lib/imgindex.js');
+  // int8 vektor: o'ziga o'xshashligi ~1, boshqasiga ~0
+  const a = idx.packVector(vecOf(3));
+  const b = idx.packVector(vecOf(10));
+  assert.ok(Math.abs((await (async () => idx.similarity(Buffer.from(a, 'base64').length && new Int8Array(Buffer.from(a, 'base64')), new Int8Array(Buffer.from(a, 'base64'))))()) - 1) < 0.02);
+  assert.ok(idx.similarity(new Int8Array(Buffer.from(a, 'base64')), new Int8Array(Buffer.from(b, 'base64'))) < 0.05);
+
+  // indeks: 2 ta mahsulot (BITO sahifasi), rasmlar yuklanadi va vektorga aylanadi
+  products.splice(0, products.length,
+    { _id: 'pA', sku: '100', name: 'Qizil mashina', image: '/uploads/a.jpg', is_product: true },
+    { _id: 'pB', sku: '200', name: "Ko'k qo'g'irchoq", image: '/uploads/b.jpg', is_product: true },
+    { _id: 'pC', sku: '300', name: 'Rasmsiz', is_product: true });
+  embedCalls = [];
+  embedQueue = [vecOf(3), vecOf(10)];
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'] });
+  const r = await idx.buildIndex({ concurrency: 1 });
+  assert.deepEqual([r.added, r.failed], [2, 0]);
+  assert.equal(embedCalls.length, 2);
+  assert.match(embedCalls[0].url, /gemini-embedding-2:embedContent/);
+  assert.equal(embedCalls[0].body.outputDimensionality, 768);
+  const st = await idx.indexState();
+  assert.equal(st.count, 2);
+  // qayta «Yangilash»: hammasi bor — Google'ga so'rov ketmaydi
+  embedCalls = [];
+  await idx.buildIndex({});
+  assert.equal(embedCalls.length, 0);
+
+  // /qidir → rasm → eng o'xshashi birinchi
+  const cfg = await ab.getCfg();
+  await redis.del(store.K.flag('addbot:draft:555'));
+  tgCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '/qidir' } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Qidiriladigan mahsulot rasmini yuboring/);
+  embedQueue = [vecOf(10)];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'q1' }] } }), cfg);
+  const res = tgCalls.at(-1).body;
+  assert.match(res.caption, /Eng o'xshash mahsulotlar:\n\n1\. Ko'k qo'g'irchoq\n   SKU <code>200<\/code> · 100% ✅/);
+  assert.equal(await redis.get(store.K.flag('addbot:draft:555')), null); // kartochka ochilmadi
+  const log = await redis.lrange(store.K.flag('addbot:spend:log'), 0, 0);
+  assert.equal(log[0].provider, 'gemini-embed');
+
+  // yangi mahsulot: bazadagiga juda o'xshash → ogohlantirish, keyin savollar davom etadi
+  tgCalls = [];
+  embedQueue = [vecOf(3)];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'n1' }], caption: 'Z9 tan 1000 chakana 2000 soni 1' } }), cfg);
+  const warn = sent('sendMessage').find((m) => /takror qo'shmang/.test(m.body.text));
+  assert.ok(warn, 'takror ogohlantirishi chiqmadi');
+  assert.match(warn.body.text, /Qizil mashina\n   SKU <code>100<\/code> · 100% ✅/);
+  // saqlansa — yangi mahsulot indeksga o'zi qo'shiladi (asl rasm vektori qayta ishlatiladi)
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'i1', from: FROM, message: { chat: CHAT }, data: 'ab:cat:cat-lego' } }), cfg);
+  embedCalls = [];
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'i2', from: FROM, message: { chat: CHAT }, data: 'ab:save' } }), cfg);
+  assert.equal(embedCalls.length, 0);
+  assert.equal((await idx.indexState()).count, 3);
 });
