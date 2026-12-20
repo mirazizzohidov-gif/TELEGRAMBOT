@@ -5,7 +5,7 @@ import { notifyAdmins } from '../lib/report.js';
 import { hasRedis, once } from '../lib/store.js';
 import { ROLES, TABS, addUser, can, canTab, listUsers, removeUser, renewUser, roleOf, setUserRole, setUserTabs } from '../lib/access.js';
 import { auditSetAlerts, auditSetGroup, auditTest, auditToggle, auditView } from '../lib/audit.js';
-import { soldDelete, soldItems, soldPrepare } from '../lib/soldweb.js';
+import { soldDelete, soldItemsCached, soldPrepare } from '../lib/soldweb.js';
 import { whState, whSync } from '../lib/whstock.js';
 import { startWhMove, whMoveSetCfg, whMoveView } from '../lib/whmove.js';
 import { fbClear, fbDisconnect, fbRemoveKeys, fbSetCfg, fbSetKeys, fbView } from '../lib/facebook.js';
@@ -279,7 +279,7 @@ export default async function handler(req, res) {
     try {
       // per-warehouse table not read fully yet: read some more now (the tick reads the rest)
       if (!(await whState().catch(() => ({}))).last_full_at) await whSync({ deadline: Date.now() + 20000 }).catch(() => null);
-      return res.status(200).json({ ok: true, ...(await soldItems(String(req.query?.wh || 'shop'))) });
+      return res.status(200).json({ ok: true, ...(await soldItemsCached(String(req.query?.wh || 'shop'))) });
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
     }
