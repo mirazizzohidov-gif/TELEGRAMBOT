@@ -222,6 +222,10 @@ export default async function handler(req, res) {
       if (action === 'warn_stockcfg') return res.status(200).json(await stockCfgSet(body || {}));
       if (action === 'igdm_cfg') return res.status(200).json(await igdmSetCfg(body || {}));
       if (action === 'igdm_keys') return res.status(200).json(await setAiKeys(body || {}));
+      if (action === 'addbot_index') {
+        if (!can(me.role, 'admin')) return deny();
+        return res.status(200).json(await (await import('../lib/addbot.js')).startIndex().catch((e) => ({ ok: false, message: e.message })));
+      }
       if (action === 'addbot_cfg') {
         if (!can(me.role, 'admin')) return deny();
         return res.status(200).json(await (await import('../lib/addbot.js')).setCfg(body || {}, String(req.headers['x-forwarded-host'] || req.headers.host || '')).catch((e) => ({ ok: false, message: e.message })));

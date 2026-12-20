@@ -47,6 +47,9 @@ export class MemRedis {
     if (!(h instanceof Map) || !h.size) return null;
     return Object.fromEntries([...h].map(([f, v]) => [f, this.dec(v)]));
   }
+  async hlen(k) {
+    return this.h(k).size;
+  }
   async hincrby(k, f, n) {
     const h = this.h(k);
     const v = Number(this.dec(h.get(String(f))) || 0) + n;
