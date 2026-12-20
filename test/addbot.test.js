@@ -130,9 +130,13 @@ test('to\'liq oqim', async () => {
   const card = sent('sendPhoto').at(-1).body;
   assert.equal(card.photo, 'big');
   assert.match(card.caption, /Roblox konstruktor to'plami R8014/);
-  assert.match(card.caption, /Kategoriya: Lego/);
+  assert.match(card.caption, /Kategoriya: Stol o'yinlari \/ Lego <i>\(AI rasmga qarab tanladi\)/);
+  assert.match(card.caption, /Model kodi: R8014/);
   assert.match(card.caption, /Tannarx: 77 000/);
   assert.match(card.caption, /Kiriting: chakana, soni/);
+
+  // AI kategoriyasi tasdiqlanadi
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q0', from: FROM, message: { chat: CHAT }, data: 'ab:cat:cat-lego' } }), cfg);
 
   // «🏷 Chakana» → raqam
   await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q1', from: FROM, message: { chat: CHAT }, data: 'ab:ask:retail' } }), cfg);
@@ -163,6 +167,7 @@ test('to\'liq oqim', async () => {
   assert.match(done, /SKU: <code>678331<\/code>/);
   assert.match(done, /Kirim №10147: 2 dona → Do'kon/);
   assert.match(done, /1 ta rasm qo'shildi/);
+  assert.equal(sent('sendMessage').at(-1).body.text, '<code>678331</code>'); // SKU alohida, nusxalash uchun
   assert.equal(await redis.get(store.K.flag('addbot:draft:555')), null);
 });
 
@@ -317,6 +322,15 @@ test('ketma-ket: tannarx → chakana → soni, keyin «Saqlash» / «O\'zgartiri
   tgCalls = [];
   bitoCalls = [];
   await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'w1' }] } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Model kodini yozing/);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: 'X77' } }), cfg);
+  assert.match(sent('editMessageCaption').at(-1).body.caption, /to'plami X77<\/b>[\s\S]*Model kodi: X77/);
+  // AI tanlagan kategoriya ko'rsatiladi va tasdiqlanadi
+  const ask = sent('sendMessage').at(-1).body;
+  assert.match(ask.text, /AI rasmga qarab shu kategoriyani tanladi:\n<b>Stol o'yinlari \/ Lego<\/b>/);
+  assert.equal(ask.reply_markup.inline_keyboard[0][0].text, "✅ Stol o'yinlari › Lego");
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'w0', from: FROM, message: { chat: CHAT }, data: 'ab:cat:cat-lego' } }), cfg);
+  assert.match(sent('editMessageCaption').at(-1).body.caption, /\(siz tanladingiz\)/);
   assert.match(sent('sendMessage').at(-1).body.text, /Tannarxni yozing/);
   await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '77000' } }), cfg);
   assert.match(sent('sendMessage').at(-1).body.text, /Chakana narxni yozing/);
@@ -335,4 +349,15 @@ test('ketma-ket: tannarx → chakana → soni, keyin «Saqlash» / «O\'zgartiri
   const last = sent('editMessageCaption').at(-1).body;
   assert.match(last.caption, /Chakana: 150 000/);
   assert.equal(last.reply_markup.inline_keyboard[0][0].callback_data, 'ab:save');
+});
+
+test('model kodi: «-» — kodsiz; almashtirilsa nomdagi eski kod ham almashadi', () => {
+  const d = { name: 'Mashina R1' , code: 'R1' };
+  ab.setCode(d, 'R2');
+  assert.equal(d.name, 'Mashina R2');
+  ab.setCode(d, '');
+  assert.equal(d.name, 'Mashina');
+  assert.equal(d.code_done, true);
+  assert.equal(ab.nextField({ code: '', code_done: true, cost: 1, retail: 2, qty: 0, category_id: 'c', name: 'n' }), null);
+  assert.equal(ab.nextField({ cost: 1 }), 'code');
 });
