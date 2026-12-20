@@ -167,6 +167,7 @@ test('to\'liq oqim', async () => {
   assert.match(done, /SKU: <code>678331<\/code>/);
   assert.match(done, /Kirim №10147: 2 dona → Do'kon/);
   assert.match(done, /1 ta rasm qo'shildi/);
+  assert.equal(sent('sendMessage').at(-1).body.text, '<code>678331</code>'); // SKU alohida, nusxalash uchun
   assert.equal(await redis.get(store.K.flag('addbot:draft:555')), null);
 });
 
