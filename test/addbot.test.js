@@ -310,3 +310,29 @@ test('kategoriyalar AI uchun qisqa: raqam + nom, ota bitta qatorda', () => {
   assert.equal(t, "Stol o'yinlari: 1 Lego; 2 Pazl\n—: 3 Sovg'alar");
   assert.ok(!t.includes('aaaa'));
 });
+
+test('ketma-ket: tannarx → chakana → soni, keyin «Saqlash» / «O\'zgartirish»', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'] });
+  const cfg = await ab.getCfg();
+  tgCalls = [];
+  bitoCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'w1' }] } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Tannarxni yozing/);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '77000' } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Chakana narxni yozing/);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: "155 000 so'm" } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Nechta dona/);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '1' } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Kartochkani tekshiring/);
+  const kb = sent('editMessageCaption').at(-1).body.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.deepEqual(kb, ['ab:save', 'ab:edit', 'ab:cancel']);
+  assert.equal(bitoCalls.filter((c) => c.path === '/product/create').length, 0); // o'zi saqlamaydi
+  // ✏️ O'zgartirish → maydon tugmalari → chakana → qaytadan asosiy tugmalar
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'w2', from: FROM, message: { chat: CHAT }, data: 'ab:edit' } }), cfg);
+  assert.ok(sent('editMessageCaption').at(-1).body.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'ab:ask:retail'));
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'w3', from: FROM, message: { chat: CHAT }, data: 'ab:ask:retail' } }), cfg);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '150000' } }), cfg);
+  const last = sent('editMessageCaption').at(-1).body;
+  assert.match(last.caption, /Chakana: 150 000/);
+  assert.equal(last.reply_markup.inline_keyboard[0][0].callback_data, 'ab:save');
+});
