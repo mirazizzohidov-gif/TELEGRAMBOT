@@ -49,6 +49,9 @@
     },
     "api/ytrun.js": {
       "maxDuration": 300
+    },
+    "api/addbot.js": {
+      "maxDuration": 300
     }
   },
   "installCommand": "npm install --no-audit --no-fund && node node_modules/ffmpeg-static/install.js",

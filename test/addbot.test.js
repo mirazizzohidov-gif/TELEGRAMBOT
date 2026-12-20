@@ -1,0 +1,301 @@
+// node --test — 📦 Mahsulot qo'shish boti: matndan narxlar, kartochka, rasm → AI → tugmalar → BITO (mahsulot + kirim).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { MemRedis } from './_mem.js';
+
+process.env.BOT_TOKEN = 'MAIN';
+process.env.BITO_API_KEY = 'k';
+process.env.GEMINI_API_KEY = 'g'.repeat(30);
+process.env.BITO_MIN_GAP_MS = '1';
+
+const store = await import('../lib/store.js');
+const redis = new MemRedis();
+store.setRedis(redis);
+const ab = await import('../lib/addbot.js');
+
+test('parseNumbers: foydalanuvchi yozgan ko\'rinishlar', () => {
+  assert.deepEqual(ab.parseNumbers('R8014\nTan. 77.000\nChakana 155000\nUlgurji.  Chakanadan 25%\nSoni 1'), { code: 'R8014', cost: 77000, retail: 155000, qty: 1 });
+  assert.deepEqual(ab.parseNumbers('tannarx 55 000 chakana: 85000 2 dona'), { cost: 55000, retail: 85000, qty: 2 });
+  assert.deepEqual(ab.parseNumbers('chakana 120000'), { retail: 120000 });
+  assert.deepEqual(ab.parseNumbers('salom'), {});
+});
+
+test('ulgurji = chakana + ustama', () => {
+  assert.equal(ab.wholesaleOf(155000, 25), 193750);
+  assert.equal(ab.wholesaleOf(10000, 0), 10000);
+});
+
+test('kartochka: yetishmayotganlar ko\'rsatiladi', () => {
+  const d = { name: 'Roblox', category_id: 'c1', category_name: 'Lego', cost: 77000, retail: null, qty: null };
+  assert.deepEqual(ab.missing(d), ['chakana', 'soni']);
+  const t = ab.cardText(d, { markup: 25 });
+  assert.match(t, /Kiriting: chakana, soni/);
+  assert.match(t, /Tannarx: 77 000 so'm/);
+  d.retail = 155000;
+  d.qty = 1;
+  assert.match(ab.cardText(d, { markup: 25 }), /Ulgurji: 193 750 so'm \(chakana \+ 25%\)[\s\S]*Hammasi tayyor/);
+});
+
+test('mahsulot va kirim so\'rovlari', () => {
+  const cfg = { ...ab.DEFAULTS, markup: 25 };
+  const d = { name: 'Roblox konstruktor R8014', code: 'R8014', category_id: 'cat1', cost: 77000, retail: 155000, qty: 2, description: 'izoh' };
+  const p = ab.productPayload(d, cfg, '678331', '/uploads/x.jpg');
+  assert.equal(p.sku, '678331');
+  assert.deepEqual(p.images, ['/uploads/x.jpg']);
+  assert.deepEqual(p.organizations[0].prices.map((x) => x.amount), [155000, 193750, 77000]);
+  assert.equal(p.custom_fields.find((f) => f._id === '6abb9255d4c12d3e9ca57793').value, 'izoh');
+  const pu = ab.purchasePayload(d, cfg, 'pid1');
+  assert.equal(pu.state, 'done');
+  assert.equal(pu.is_auto_income, true);
+  assert.equal(pu.warehouse_id, '6a33f0e2e83e793020f386ed');
+  const item = pu.orders[0].products[0];
+  assert.deepEqual([item.product_id, item.amount, item.cost], ['pid1', 2, 77000]);
+  // kirimda tannarx narx ro'yxati yuborilmaydi (BITO: «Bu sotuv narxi emas»)
+  assert.ok(!item.prices.some((x) => x.price_id === '6a33e92de83e793020ecb9d8'));
+});
+
+test('parseIds', () => {
+  assert.deepEqual(ab.parseIds('123456, 7890123 abc 123456'), ['123456', '7890123']);
+});
+
+// ---- to'liq oqim: rasm → kartochka → tugmalar → saqlash ----
+const sharp = (await import('sharp')).default;
+const JPEG = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#c04040' } }).jpeg().toBuffer();
+let tgCalls = [];
+let bitoCalls = [];
+let nextMsg = 100;
+let anthropicCalls = [];
+let geminiImageCalls = [];
+let claudeIn = 9000;
+const products = [{ _id: 'p0', sku: '678330', created_at: '2026-12-20T00:00:00Z' }];
+
+globalThis.fetch = async (url, opts = {}) => {
+  url = String(url);
+  const body = typeof opts.body === 'string' ? JSON.parse(opts.body) : opts.body instanceof FormData ? Object.fromEntries([...opts.body.entries()].filter(([, v]) => typeof v === 'string')) : {};
+  const ok = (data) => new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  if (url.startsWith('https://api.telegram.org/file/')) return new Response(JPEG);
+  if (url.startsWith('https://api.telegram.org/bot')) {
+    const method = url.split('/').pop();
+    tgCalls.push({ method, body });
+    if (method === 'getFile') return ok({ ok: true, result: { file_path: 'photos/1.jpg' } });
+    if (method === 'getMe') return ok({ ok: true, result: { username: 'mix_add_bot' } });
+    if (opts.body instanceof FormData) return ok({ ok: true, result: { message_id: nextMsg++, photo: [{ file_id: 'gen-s' }, { file_id: `gen${nextMsg}` }] } });
+    return ok({ ok: true, result: { message_id: nextMsg++ } });
+  }
+  if (url.includes('generativelanguage.googleapis.com')) {
+    if (url.includes('/models?') || url.endsWith('/models')) return ok({ models: [] });
+    if (url.includes('-image:generateContent')) {
+      geminiImageCalls.push({ url, body });
+      return ok({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: JPEG.toString('base64') } }] } }], usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 1290 } });
+    }
+    const reply = { name: 'Roblox konstruktor to\'plami', categories: ['cat-lego', 'nope'], description: 'Bayramlar… Yaqinlaringiz uchun ajoyib sovg‘a!' };
+    return ok({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] });
+  }
+  if (url.includes('api.anthropic.com')) {
+    anthropicCalls.push({ url, body });
+    if (url.includes('/count_tokens')) return ok({ input_tokens: claudeIn });
+    const reply = { name: 'Roblox konstruktor to\'plami', categories: ['cat-lego'], description: 'Claude izohi' };
+    return ok({ id: 'msg_1', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }], usage: { input_tokens: 1200, output_tokens: 300, cache_creation_input_tokens: 8000, cache_read_input_tokens: 0 } });
+  }
+  if (url.includes('api.bito.uz')) {
+    const path = url.replace(/^.*\/api\/v2/, '');
+    bitoCalls.push({ path, body });
+    if (path === '/category/get-paging') return ok({ code: 0, data: { total: 2, data: [{ _id: 'cat-lego', name: 'Lego', item_count: 12, child_count: 0, parent_id: 'cat-top' }, { _id: 'cat-top', name: "Stol o'yinlari", item_count: 0, child_count: 1 }] } });
+    if (path === '/product/get-paging') {
+      if (body.search) return ok({ code: 0, data: { total: 0, data: products.filter((p) => p.sku === body.search) } });
+      return ok({ code: 0, data: { total: products.length, data: products } });
+    }
+    if (path === '/file/upload') return ok({ code: 0, data: '/uploads/acc/integration/file-abc.jpg' });
+    if (path === '/product/create') return ok({ code: 0, data: { _id: 'new1', sku: body.sku } });
+    if (path === '/purchase/create') return ok({ code: 0, data: { _id: 'pu1', number: '10147' } });
+  }
+  throw new Error(`unexpected fetch ${url}`);
+};
+
+const CHAT = { id: 555, type: 'private' };
+const FROM = { id: 555 };
+const upd = (x) => ({ update_id: Math.random(), ...x });
+const sent = (m) => tgCalls.filter((c) => c.method === m);
+
+test('to\'liq oqim', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'] });
+  const cfg = await ab.getCfg();
+
+  // begona foydalanuvchi: ID'si aytiladi, boshqa hech narsa
+  await ab.handleAddbotUpdate(upd({ message: { chat: { id: 9, type: 'private' }, from: { id: 9 }, text: 'salom' } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Ruxsat yo'q\. ID'ingiz: 9/);
+
+  tgCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'small' }, { file_id: 'big' }], caption: 'R8014 tan 77000' } }), cfg);
+  const card = sent('sendPhoto').at(-1).body;
+  assert.equal(card.photo, 'big');
+  assert.match(card.caption, /Roblox konstruktor to'plami R8014/);
+  assert.match(card.caption, /Kategoriya: Lego/);
+  assert.match(card.caption, /Tannarx: 77 000/);
+  assert.match(card.caption, /Kiriting: chakana, soni/);
+
+  // «🏷 Chakana» → raqam
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q1', from: FROM, message: { chat: CHAT }, data: 'ab:ask:retail' } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Chakana narxni yozing/);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '155 000' } }), cfg);
+  assert.match(sent('editMessageCaption').at(-1).body.caption, /Chakana: 155 000[\s\S]*Ulgurji: 193 750/);
+
+  // saqlashga hali erta
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q2', from: FROM, message: { chat: CHAT }, data: 'ab:save' } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Avval kiriting: soni/);
+  assert.equal(bitoCalls.filter((c) => c.path === '/product/create').length, 0);
+
+  // soni oddiy matn bilan ham bo'ladi
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '2 dona' } }), cfg);
+  assert.match(sent('editMessageCaption').at(-1).body.caption, /Soni: 2 dona[\s\S]*Hammasi tayyor/);
+
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q3', from: FROM, message: { chat: CHAT }, data: 'ab:save' } }), cfg);
+  const create = bitoCalls.find((c) => c.path === '/product/create').body;
+  assert.equal(create.sku, '678331');
+  assert.equal(create.category_id, 'cat-lego');
+  assert.equal(create.image, '/uploads/acc/integration/file-abc.jpg');
+  assert.deepEqual(create.organizations[0].prices.map((x) => x.amount), [155000, 193750, 77000]);
+  const pu = bitoCalls.find((c) => c.path === '/purchase/create').body;
+  assert.equal(pu.orders[0].products[0].product_id, 'new1');
+  assert.equal(pu.orders[0].products[0].amount, 2);
+  const done = sent('editMessageText').at(-1).body.text;
+  assert.match(done, /BITO'ga qo'shildi/);
+  assert.match(done, /SKU: <code>678331<\/code>/);
+  assert.match(done, /Kirim №10147: 2 dona → Do'kon/);
+  assert.match(done, /1 ta rasm qo'shildi/);
+  assert.equal(await redis.get(store.K.flag('addbot:draft:555')), null);
+});
+
+test('usageCost: Claude narxlari', () => {
+  // Opus 5.5: 1200×$4 + 8000×$5 (kesh yozish) + 300×$20 = 0.0508 $
+  assert.equal(ab.usageCost('claude-opus-5-5', { input_tokens: 1200, output_tokens: 300, cache_creation_input_tokens: 8000 }), 0.0508);
+  assert.equal(ab.usageCost('claude-haiku-5-5', { input_tokens: 10000, output_tokens: 1000 }), 0.0015);
+});
+
+test('Claude: chegaradan arzon — darhol o\'qiydi, sarf yoziladi', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'], provider: 'claude', claude_key: 'sk-ant-' + 'x'.repeat(30), claude_model: 'claude-haiku-5-5', max_image_cents: 0.5 });
+  const cfg = await ab.getCfg();
+  tgCalls = [];
+  anthropicCalls = [];
+  claudeIn = 9000; // Haiku: 9000×0.1 + 700×0.5 = 0.00125 $ < 0.5 sent
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'p2' }], caption: '' } }), cfg);
+  assert.match(sent('editMessageText')[0].body.text, /Claude Haiku 5\.5 · rasm 20×20 · ~9000 token\nTaxminiy narx: \$0\.0013/);
+  const req = anthropicCalls.find((c) => !c.url.includes('count_tokens')).body;
+  assert.equal(req.model, 'claude-haiku-5-5');
+  assert.equal(req.system[0].cache_control.type, 'ephemeral');
+  assert.match(sent('sendPhoto').at(-1).body.caption, /Claude Haiku 5\.5: \$0\.0013/);
+  const log = await redis.lrange(store.K.flag('addbot:spend:log'), 0, 0);
+  assert.equal(log[0].model, 'claude-haiku-5-5');
+  assert.equal(log[0].product, "Roblox konstruktor to'plami");
+  assert.ok((await ab.spendNow()).month.usd > 0);
+});
+
+test('Claude: chegaradan qimmat — «rozimisiz?», Ha bosilsa o\'qiydi', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...(await ab.getCfg()), claude_model: 'claude-opus-5-5', max_image_cents: 0.5 });
+  const cfg = await ab.getCfg();
+  tgCalls = [];
+  anthropicCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'p3' }], caption: '' } }), cfg);
+  const ask = sent('editMessageText').at(-1).body;
+  assert.match(ask.text, /chegaradan \(0\.5 sent\) qimmat\. Rozimisiz\?/);
+  assert.equal(ask.reply_markup.inline_keyboard[0][0].callback_data, 'ab:ai:claude');
+  assert.equal(anthropicCalls.filter((c) => !c.url.includes('count_tokens')).length, 0);
+  assert.equal(sent('sendPhoto').length, 0);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q9', from: FROM, message: { chat: CHAT }, data: 'ab:ai:claude' } }), cfg);
+  const req = anthropicCalls.find((c) => !c.url.includes('count_tokens')).body;
+  assert.equal(req.model, 'claude-opus-5-5');
+  assert.equal(req.fallbacks, 'default');
+  assert.match(sent('sendPhoto').at(-1).body.caption, /Claude Opus 5\.5: \$0\.051 /);
+});
+
+test('Claude: «Gemini (bepul)» tanlansa Claude\'ga yuborilmaydi', async () => {
+  const cfg = await ab.getCfg();
+  tgCalls = [];
+  anthropicCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'p4' }], caption: '' } }), cfg);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q10', from: FROM, message: { chat: CHAT }, data: 'ab:ai:gemini' } }), cfg);
+  assert.equal(anthropicCalls.filter((c) => !c.url.includes('count_tokens')).length, 0);
+  assert.match(sent('sendPhoto').at(-1).body.caption, /Gemini \(bepul\) — Claude o'rniga: siz Gemini \(bepul\)ni tanladingiz/);
+});
+
+test('bir nechta rasm: albom va «🖼 Rasm qo\'shish»', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'] });
+  const cfg = await ab.getCfg();
+  tgCalls = [];
+  bitoCalls = [];
+  // albom: 3 ta rasm birdan (media_group_id bir xil); faqat birinchisi AI'ga ketadi
+  await Promise.all(['a1', 'a2', 'a3'].map((f, i) => ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, media_group_id: 'G1', photo: [{ file_id: f }], ...(i ? {} : { caption: 'tan 1000 chakana 2000 soni 1' }) } }), cfg)));
+  let d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.photo, 'a1');
+  assert.deepEqual(d.extra_photos.sort(), ['a2', 'a3']);
+  assert.match(sent('sendPhoto').at(-1).body.caption + (sent('editMessageCaption').at(-1)?.body.caption || ''), /Rasmlar: 3 ta/);
+  // tugma bilan yana bitta
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q20', from: FROM, message: { chat: CHAT }, data: 'ab:addphoto' } }), cfg);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'a4' }] } }), cfg);
+  d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.photo, 'a1');
+  assert.equal(d.extra_photos.length, 3);
+  assert.match(sent('editMessageCaption').at(-1).body.caption, /Rasmlar: 4 ta/);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q21', from: FROM, message: { chat: CHAT }, data: 'ab:save' } }), cfg);
+  assert.equal(bitoCalls.filter((c) => c.path === '/file/upload').length, 4);
+  assert.equal(bitoCalls.find((c) => c.path === '/product/create').body.images.length, 4);
+  assert.match(sent('editMessageText').at(-1).body.text, /4 ta rasm qo'shildi/);
+});
+
+test('🎨 Foto tayyorlash: rasm chiziladi, asosiy bo\'ladi, asl rasm ikkinchi; chegara oshsa so\'raladi', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'], photo_on: true, photo_max_cents: 5 });
+  let cfg = await ab.getCfg();
+  tgCalls = [];
+  bitoCalls = [];
+  geminiImageCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'raw1' }], caption: 'tan 1000 chakana 2000 soni 1' } }), cfg);
+  assert.equal(geminiImageCalls.length, 1);
+  assert.match(geminiImageCalls[0].url, /gemini-3\.1-flash-image:generateContent/);
+  assert.deepEqual(geminiImageCalls[0].body.generationConfig.responseModalities, ['IMAGE']);
+  assert.match(geminiImageCalls[0].body.contents[0].parts[0].text, /Roblox konstruktor to'plami/);
+  let d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.orig_photo, 'raw1');
+  assert.equal(d.photo, d.gen_photo);
+  assert.match(sent('editMessageCaption').at(-1).body.caption, /Rasmlar: 2 ta \(asosiysi — 🎨 tayyor rasm\)[\s\S]*🎨 Gemini 3\.1 Flash Image: \$0\.045/);
+  const log = await redis.lrange(store.K.flag('addbot:spend:log'), 0, 0);
+  assert.equal(log[0].provider, 'gemini-image');
+  assert.equal(log[0].usd, 0.045);
+  assert.equal(log[0].out, 1290);
+  // «↩️ Asl rasm asosiy»
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q30', from: FROM, message: { chat: CHAT }, data: 'ab:ph:swap' } }), cfg);
+  d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.photo, 'raw1');
+  assert.equal(sent('editMessageMedia').at(-1).body.media.media, 'raw1');
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q31', from: FROM, message: { chat: CHAT }, data: 'ab:save' } }), cfg);
+  assert.equal(bitoCalls.filter((c) => c.path === '/file/upload').length, 2);
+  assert.match(sent('editMessageText').at(-1).body.text, /2 ta rasm qo'shildi/);
+
+  // chegara 1 sent: avval so'raydi, «⏭» bosilsa chizilmaydi
+  await redis.set(store.K.flag('addbot:cfg'), { ...cfg, photo_max_cents: 1 });
+  cfg = await ab.getCfg();
+  geminiImageCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'raw2' }], caption: '' } }), cfg);
+  assert.equal(geminiImageCalls.length, 0);
+  assert.match(sent('sendMessage').at(-1).body.text, /chegaradan \(1 sent\) qimmat\. Rozimisiz\?/);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q32', from: FROM, message: { chat: CHAT }, data: 'ab:ph:no' } }), cfg);
+  assert.equal(geminiImageCalls.length, 0);
+  assert.equal(sent('sendPhoto').at(-1).body.photo, 'raw2');
+  // «🎨 Qayta tayyorlash» → so'raydi → Ha
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q33', from: FROM, message: { chat: CHAT }, data: 'ab:ph:again' } }), cfg);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q34', from: FROM, message: { chat: CHAT }, data: 'ab:ph:yes' } }), cfg);
+  assert.equal(geminiImageCalls.length, 1);
+  d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.orig_photo, 'raw2');
+  assert.equal(d.photo, d.gen_photo);
+});
+
+test('🎨 sozlamalar: model almashsa narx o\'zi qo\'yiladi', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS });
+  const r = await ab.setCfg({ photo_on: true, photo_model: 'gemini-3-pro-image', photo_cents: '4.5', photo_max_cents: '15' });
+  assert.equal(r.ok, true, r.message);
+  const c = await ab.getCfg();
+  assert.equal(c.photo_model, 'gemini-3-pro-image');
+  assert.equal(c.photo_cents, 13.4);
+  assert.equal(c.photo_max_cents, 15);
+  assert.equal((await ab.setCfg({ photo_model: 'bad model!' })).ok, false);
+});
