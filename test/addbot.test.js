@@ -329,7 +329,8 @@ test('ketma-ket: tannarx → chakana → soni, keyin «Saqlash» / «O\'zgartiri
   const ask = sent('sendMessage').at(-1).body;
   assert.match(ask.text, /AI rasmga qarab shu kategoriyani tanladi:\n<b>Stol o'yinlari \/ Lego<\/b>/);
   assert.equal(ask.reply_markup.inline_keyboard[0][0].text, "✅ Stol o'yinlari › Lego");
-  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'w0', from: FROM, message: { chat: CHAT }, data: 'ab:cat:cat-lego' } }), cfg);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'w0', from: FROM, message: { chat: CHAT, message_id: 77 }, data: 'ab:cat:cat-lego' } }), cfg);
+  assert.deepEqual([sent('editMessageText').at(-1).body.message_id, sent('editMessageText').at(-1).body.text], [77, "📂 Kategoriya tanlandi ✅\n<b>Stol o'yinlari / Lego</b>"]);
   assert.match(sent('editMessageCaption').at(-1).body.caption, /\(siz tanladingiz\)/);
   assert.match(sent('sendMessage').at(-1).body.text, /Tannarxni yozing/);
   await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '77000' } }), cfg);
