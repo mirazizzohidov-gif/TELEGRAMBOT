@@ -94,7 +94,7 @@ globalThis.fetch = async (url, opts = {}) => {
   if (url.includes('api.anthropic.com')) {
     anthropicCalls.push({ url, body });
     if (url.includes('/count_tokens')) return ok({ input_tokens: claudeIn });
-    const reply = { name: 'Roblox konstruktor to\'plami', categories: ['cat-lego'], description: 'Claude izohi' };
+    const reply = { name: 'Roblox konstruktor to\'plami', categories: [1], description: 'Claude izohi' };
     return ok({ id: 'msg_1', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }], usage: { input_tokens: 1200, output_tokens: 300, cache_creation_input_tokens: 8000, cache_read_input_tokens: 0 } });
   }
   if (url.includes('api.bito.uz')) {
@@ -298,4 +298,15 @@ test('🎨 sozlamalar: model almashsa narx o\'zi qo\'yiladi', async () => {
   assert.equal(c.photo_cents, 13.4);
   assert.equal(c.photo_max_cents, 15);
   assert.equal((await ab.setCfg({ photo_model: 'bad model!' })).ok, false);
+});
+
+test('kategoriyalar AI uchun qisqa: raqam + nom, ota bitta qatorda', () => {
+  const cats = [
+    { id: 'a'.repeat(24), name: 'Lego', path: "Stol o'yinlari / Lego", no: 1 },
+    { id: 'b'.repeat(24), name: 'Pazl', path: "Stol o'yinlari / Pazl", no: 2 },
+    { id: 'c'.repeat(24), name: 'Sovg\'alar', path: "Sovg'alar", no: 3 },
+  ];
+  const t = ab.categoryLines(cats);
+  assert.equal(t, "Stol o'yinlari: 1 Lego; 2 Pazl\n—: 3 Sovg'alar");
+  assert.ok(!t.includes('aaaa'));
 });
