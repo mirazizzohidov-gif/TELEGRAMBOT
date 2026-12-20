@@ -64,6 +64,8 @@ const JPEG = await sharp({ create: { width: 20, height: 20, channels: 3, backgro
 let tgCalls = [];
 let bitoCalls = [];
 let nextMsg = 100;
+let anthropicCalls = [];
+let claudeIn = 9000;
 const products = [{ _id: 'p0', sku: '678330', created_at: '2026-12-20T00:00:00Z' }];
 
 globalThis.fetch = async (url, opts = {}) => {
@@ -82,6 +84,12 @@ globalThis.fetch = async (url, opts = {}) => {
     if (url.includes('/models?') || url.endsWith('/models')) return ok({ models: [] });
     const reply = { name: 'Roblox konstruktor to\'plami', categories: ['cat-lego', 'nope'], description: 'Bayramlar… Yaqinlaringiz uchun ajoyib sovg‘a!' };
     return ok({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] });
+  }
+  if (url.includes('api.anthropic.com')) {
+    anthropicCalls.push({ url, body });
+    if (url.includes('/count_tokens')) return ok({ input_tokens: claudeIn });
+    const reply = { name: 'Roblox konstruktor to\'plami', categories: ['cat-lego'], description: 'Claude izohi' };
+    return ok({ id: 'msg_1', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }], usage: { input_tokens: 1200, output_tokens: 300, cache_creation_input_tokens: 8000, cache_read_input_tokens: 0 } });
   }
   if (url.includes('api.bito.uz')) {
     const path = url.replace(/^.*\/api\/v2/, '');
@@ -150,4 +158,56 @@ test('to\'liq oqim', async () => {
   assert.match(done, /Kirim №10147: 2 dona → Do'kon/);
   assert.match(done, /Rasm qo'shildi/);
   assert.equal(await redis.get(store.K.flag('addbot:draft:555')), null);
+});
+
+test('usageCost: Claude narxlari', () => {
+  // Opus 5.5: 1200×$4 + 8000×$5 (kesh yozish) + 300×$20 = 0.0508 $
+  assert.equal(ab.usageCost('claude-opus-5-5', { input_tokens: 1200, output_tokens: 300, cache_creation_input_tokens: 8000 }), 0.0508);
+  assert.equal(ab.usageCost('claude-haiku-5-5', { input_tokens: 10000, output_tokens: 1000 }), 0.0015);
+});
+
+test('Claude: chegaradan arzon — darhol o\'qiydi, sarf yoziladi', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'], provider: 'claude', claude_key: 'sk-ant-' + 'x'.repeat(30), claude_model: 'claude-haiku-5-5', max_image_cents: 0.5 });
+  const cfg = await ab.getCfg();
+  tgCalls = [];
+  anthropicCalls = [];
+  claudeIn = 9000; // Haiku: 9000×0.1 + 700×0.5 = 0.00125 $ < 0.5 sent
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'p2' }], caption: '' } }), cfg);
+  assert.match(sent('editMessageText')[0].body.text, /Claude Haiku 5\.5 · rasm 20×20 · ~9000 token\nTaxminiy narx: \$0\.0013/);
+  const req = anthropicCalls.find((c) => !c.url.includes('count_tokens')).body;
+  assert.equal(req.model, 'claude-haiku-5-5');
+  assert.equal(req.system[0].cache_control.type, 'ephemeral');
+  assert.match(sent('sendPhoto').at(-1).body.caption, /Claude Haiku 5\.5: \$0\.0013/);
+  const log = await redis.lrange(store.K.flag('addbot:spend:log'), 0, 0);
+  assert.equal(log[0].model, 'claude-haiku-5-5');
+  assert.equal(log[0].product, "Roblox konstruktor to'plami");
+  assert.ok((await ab.spendNow()).month.usd > 0);
+});
+
+test('Claude: chegaradan qimmat — «rozimisiz?», Ha bosilsa o\'qiydi', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...(await ab.getCfg()), claude_model: 'claude-opus-5-5', max_image_cents: 0.5 });
+  const cfg = await ab.getCfg();
+  tgCalls = [];
+  anthropicCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'p3' }], caption: '' } }), cfg);
+  const ask = sent('editMessageText').at(-1).body;
+  assert.match(ask.text, /chegaradan \(0\.5 sent\) qimmat\. Rozimisiz\?/);
+  assert.equal(ask.reply_markup.inline_keyboard[0][0].callback_data, 'ab:ai:claude');
+  assert.equal(anthropicCalls.filter((c) => !c.url.includes('count_tokens')).length, 0);
+  assert.equal(sent('sendPhoto').length, 0);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q9', from: FROM, message: { chat: CHAT }, data: 'ab:ai:claude' } }), cfg);
+  const req = anthropicCalls.find((c) => !c.url.includes('count_tokens')).body;
+  assert.equal(req.model, 'claude-opus-5-5');
+  assert.equal(req.fallbacks, 'default');
+  assert.match(sent('sendPhoto').at(-1).body.caption, /Claude Opus 5\.5: \$0\.051 /);
+});
+
+test('Claude: «Gemini (bepul)» tanlansa Claude\'ga yuborilmaydi', async () => {
+  const cfg = await ab.getCfg();
+  tgCalls = [];
+  anthropicCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'p4' }], caption: '' } }), cfg);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q10', from: FROM, message: { chat: CHAT }, data: 'ab:ai:gemini' } }), cfg);
+  assert.equal(anthropicCalls.filter((c) => !c.url.includes('count_tokens')).length, 0);
+  assert.match(sent('sendPhoto').at(-1).body.caption, /Gemini \(bepul\) — Claude o'rniga: siz Gemini \(bepul\)ni tanladingiz/);
 });

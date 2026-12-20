@@ -383,6 +383,8 @@ Qidiruv 30–60 soniya olishi mumkin (bot "🔎 Qidiryapman..." deb turadi). Adm
 
 Asosiy botdan alohida Telegram bot (`/api/addbot`): mahsulot rasmi yuboriladi → Gemini nom, BITO kategoriyasi va «Yandex uchun izoh»ni to'ldiradi → kartochkadagi tugmalar bilan 💰 tannarx, 🏷 chakana, 🔢 soni kiritiladi (rasm tagiga `R8014 tan 77000 chakana 155000 soni 1` deb yozsa ham bo'ladi) → «✅ Saqlash»: rasm `/file/upload` bilan yuklanadi, `/product/create` (chakana, ulgurji = chakana + ustama %, tannarx, MXIK, qadoq kodi), keyin `/purchase/create` (state `done`, `is_auto_income`) bilan omborga kirim qilinadi.
 
+AI: 🆓 Gemini (dashboard'dagi AI kaliti) yoki Claude API (`@anthropic-ai/sdk`, kalit shu bo'limga kiritiladi; model: Opus 5.5 / Sonnet 5.5 / Haiku 5.5). Claude'ga yuborishdan oldin bot rasm o'lchami va tokenlarni sanaydi (`count_tokens`, bepul) va taxminiy narxni yozadi; narx «bitta rasm chegarasi»dan (sent) oshsa «Rozimisiz?» deb so'raydi (✅ Ha / 🆓 Gemini / ❌ Bekor). Kunlik va oylik $ chegarasi tugasa Gemini ishlaydi. Har bir chaqiruv (model, tokenlar, $) jurnalga yoziladi — dashboard'da «💸 AI xarajatlari».
+
 Sozlash: @BotFather'da yangi bot → dashboard → ✈️ Telegram → «📦 Mahsulot qo'shish boti»: token, «Yoqilgan», foydalanuvchi ID'lari (ruxsatsiz odam yozsa, bot ID'sini aytadi), ustama % (25), ombor, ta'minotchi. Saqlanganda webhook shu domenga ulanadi. Env bilan almashtirish mumkin: `BITO_WHOLESALE_PRICE_ID`, `BITO_RETAIL_PRICE_ID`, `BITO_COST_PRICE_ID`, `BITO_SUPPLIER_ID`, `BITO_RESPONSIBLE_ID`, `BITO_MEASURE_ID`, `BITO_CURRENCY_ID`.
 
 ### 🔔 Kelganda xabar ber (mijozlar uchun)
