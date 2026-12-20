@@ -294,6 +294,49 @@ test('🎨 Foto tayyorlash: rasm chiziladi, asosiy bo\'ladi, asl rasm ikkinchi; 
   assert.equal(d.photo, d.gen_photo);
 });
 
+test('🎨 prompt: standart, o\'z shabloni ({nomi}/{izoh}/{kod}), rasm uchun ko\'rsatma', async () => {
+  const d = { name: 'Mashina', description: 'metall', code: 'X7' };
+  const def = ab.photoPrompt(d, { ...ab.DEFAULTS });
+  assert.match(def, /title in Uzbek \(Latin script\): "Mashina"/);
+  assert.match(def, /"metall"/);
+  const own = ab.photoPrompt({ ...d, photo_note: 'fon ko\'k' }, { ...ab.DEFAULTS, photo_prompt: 'Draw {nomi} ({kod}): {izoh}', photo_style: 'oq yozuv' });
+  assert.equal(own, "Draw Mashina (X7): metall\nExtra instructions from the shop: oq yozuv\nExtra instructions for THIS image (most important, follow them): fon ko'k");
+  // dashboard: standart matn saqlansa — bo'sh (keyin standart yangilansa ham ishlaydi)
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS });
+  assert.equal((await ab.setCfg({ photo_prompt: ab.DEFAULT_PHOTO_PROMPT })).ok, true);
+  assert.equal((await ab.getCfg()).photo_prompt, '');
+  await ab.setCfg({ photo_prompt: '  Draw {nomi}  ' });
+  assert.equal((await ab.getCfg()).photo_prompt, 'Draw {nomi}');
+  const v = await ab.cfgView();
+  assert.equal(v.cfg.photo_prompt, 'Draw {nomi}');
+  assert.equal(v.cfg.photo_prompt_default, ab.DEFAULT_PHOTO_PROMPT);
+});
+
+test('✍️ Rasm uchun ko\'rsatma: yozilsa rasm qayta tayyorlanadi, «-» o\'chiradi', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'], photo_on: true, photo_max_cents: 5 });
+  const cfg = await ab.getCfg();
+  tgCalls = [];
+  geminiImageCalls = [];
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'raw9' }], caption: 'tan 1000 chakana 2000 soni 1' } }), cfg);
+  assert.equal(geminiImageCalls.length, 1);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q40', from: FROM, message: { chat: CHAT }, data: 'ab:edit' } }), cfg);
+  const kb = JSON.stringify(sent('editMessageCaption').at(-1)?.body.reply_markup || sent('sendPhoto').at(-1).body.reply_markup);
+  assert.match(kb, /ab:ask:photo_note/);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q41', from: FROM, message: { chat: CHAT }, data: 'ab:ask:photo_note' } }), cfg);
+  assert.match(sent('sendMessage').at(-1).body.text, /Shu rasm uchun ko'rsatma/);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: 'fon qizil bo\'lsin' } }), cfg);
+  assert.equal(geminiImageCalls.length, 2);
+  assert.match(geminiImageCalls[1].body.contents[0].parts[0].text, /THIS image \(most important, follow them\): fon qizil bo'lsin/);
+  let d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.photo_note, "fon qizil bo'lsin");
+  assert.equal(d.wait, null);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q42', from: FROM, message: { chat: CHAT }, data: 'ab:ask:photo_note' } }), cfg);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '-' } }), cfg);
+  assert.equal(geminiImageCalls.length, 2);
+  d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.photo_note, '');
+});
+
 test('🎨 sozlamalar: model almashsa narx o\'zi qo\'yiladi', async () => {
   await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS });
   const r = await ab.setCfg({ photo_on: true, photo_model: 'gemini-3-pro-image', photo_cents: '4.5', photo_max_cents: '15' });
