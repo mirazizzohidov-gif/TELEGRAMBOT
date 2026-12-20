@@ -156,7 +156,7 @@ test('to\'liq oqim', async () => {
   assert.match(done, /BITO'ga qo'shildi/);
   assert.match(done, /SKU: <code>678331<\/code>/);
   assert.match(done, /Kirim №10147: 2 dona → Do'kon/);
-  assert.match(done, /Rasm qo'shildi/);
+  assert.match(done, /1 ta rasm qo'shildi/);
   assert.equal(await redis.get(store.K.flag('addbot:draft:555')), null);
 });
 
@@ -210,4 +210,28 @@ test('Claude: «Gemini (bepul)» tanlansa Claude\'ga yuborilmaydi', async () => 
   await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q10', from: FROM, message: { chat: CHAT }, data: 'ab:ai:gemini' } }), cfg);
   assert.equal(anthropicCalls.filter((c) => !c.url.includes('count_tokens')).length, 0);
   assert.match(sent('sendPhoto').at(-1).body.caption, /Gemini \(bepul\) — Claude o'rniga: siz Gemini \(bepul\)ni tanladingiz/);
+});
+
+test('bir nechta rasm: albom va «🖼 Rasm qo\'shish»', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'] });
+  const cfg = await ab.getCfg();
+  tgCalls = [];
+  bitoCalls = [];
+  // albom: 3 ta rasm birdan (media_group_id bir xil); faqat birinchisi AI'ga ketadi
+  await Promise.all(['a1', 'a2', 'a3'].map((f, i) => ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, media_group_id: 'G1', photo: [{ file_id: f }], ...(i ? {} : { caption: 'tan 1000 chakana 2000 soni 1' }) } }), cfg)));
+  let d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.photo, 'a1');
+  assert.deepEqual(d.extra_photos.sort(), ['a2', 'a3']);
+  assert.match(sent('sendPhoto').at(-1).body.caption + (sent('editMessageCaption').at(-1)?.body.caption || ''), /Rasmlar: 3 ta/);
+  // tugma bilan yana bitta
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q20', from: FROM, message: { chat: CHAT }, data: 'ab:addphoto' } }), cfg);
+  await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, photo: [{ file_id: 'a4' }] } }), cfg);
+  d = await redis.get(store.K.flag('addbot:draft:555'));
+  assert.equal(d.photo, 'a1');
+  assert.equal(d.extra_photos.length, 3);
+  assert.match(sent('editMessageCaption').at(-1).body.caption, /Rasmlar: 4 ta/);
+  await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q21', from: FROM, message: { chat: CHAT }, data: 'ab:save' } }), cfg);
+  assert.equal(bitoCalls.filter((c) => c.path === '/file/upload').length, 4);
+  assert.equal(bitoCalls.find((c) => c.path === '/product/create').body.images.length, 4);
+  assert.match(sent('editMessageText').at(-1).body.text, /4 ta rasm qo'shildi/);
 });
