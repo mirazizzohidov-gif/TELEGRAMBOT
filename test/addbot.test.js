@@ -103,8 +103,12 @@ globalThis.fetch = async (url, opts = {}) => {
     bitoCalls.push({ path, body });
     if (path === '/category/get-paging') return ok({ code: 0, data: { total: 2, data: [{ _id: 'cat-lego', name: 'Lego', item_count: 12, child_count: 0, parent_id: 'cat-top' }, { _id: 'cat-top', name: "Stol o'yinlari", item_count: 0, child_count: 1 }] } });
     if (path === '/product/get-paging') {
-      if (body.search) return ok({ code: 0, data: { total: 0, data: products.filter((p) => p.sku === body.search) } });
+      if (body.search) return ok({ code: 0, data: { total: 0, data: products.filter((p) => p.sku === body.search || (p.name && p.name.toLowerCase().includes(body.search.toLowerCase()))) } });
       return ok({ code: 0, data: { total: products.length, data: products } });
+    }
+    if (path === '/price/items/get-paging') {
+      const v = { '6a33e90ff8989c9af7d34d01': 155000, '6a33e9037f75460a661a10b4': 193750, '6a33e92de83e793020ecb9d8': 77000 }[body.price_id];
+      return ok({ code: 0, data: { total: 1, data: body.product_id === 'kp1' ? [{ product: { _id: 'kp1' }, amount: v }] : [] } });
     }
     if (path === '/file/upload') return ok({ code: 0, data: '/uploads/acc/integration/file-abc.jpg' });
     if (path === '/product/create') return ok({ code: 0, data: { _id: 'new1', sku: body.sku } });
@@ -349,6 +353,60 @@ test('🎨 Gemini kaliti: yangi «AQ.» ko\'rinishi ham qabul qilinadi, ishlamay
   assert.equal(bad.ok, false);
   assert.match(bad.message, /ishlamadi: 400 INVALID_ARGUMENT API key not valid/);
   assert.equal((await ab.setCfg({ photo_key: 'bor bo\'sh joy' })).ok, false);
+});
+
+test('📥 Kirim: bor mahsulotni topib, soni va tannarx bilan kirim qiladi', async () => {
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'] });
+  const cfg = await ab.getCfg();
+  const add = [
+    { _id: 'kp1', sku: '700001', name: 'Mashina X7 qizil', organizations: [{ amount: 3 }], _warehouses: { '6a33f0e2e83e793020f386ed': { amount: 2 } } },
+    { _id: 'kp2', sku: '700003', name: 'Mashina X7 ko\'k', organizations: [], _warehouses: {} },
+  ];
+  products.push(...add);
+  try {
+    tgCalls = [];
+    bitoCalls = [];
+    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '/start' } }), cfg);
+    assert.equal(sent('sendMessage').at(-1).body.reply_markup.keyboard[0][0].text, ab.KIRIM_BTN);
+    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: ab.KIRIM_BTN } }), cfg);
+    assert.match(sent('sendMessage').at(-1).body.text, /SKU, model kodi yoki nomidan/);
+    // ikkitasi topiladi → tugmalar
+    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: 'x7' } }), cfg);
+    const kb = sent('sendMessage').at(-1).body.reply_markup.inline_keyboard;
+    assert.equal(kb.length, 2);
+    assert.equal(kb[0][0].callback_data, 'ab:kp:kp1');
+    await ab.handleAddbotUpdate(upd({ callback_query: { id: 'k1', from: FROM, message: { chat: CHAT, message_id: 5 }, data: 'ab:kp:kp1' } }), cfg);
+    const info = sent('sendMessage').at(-2).body.text;
+    assert.match(info, /Mashina X7 qizil[\s\S]*SKU: <code>700001<\/code> · qoldiq: 3 dona \(Do'kon: 2\)/);
+    assert.match(info, /Chakana: 155 000 so'm · 📦 Ulgurji: 193 750 so'm/);
+    assert.match(sent('sendMessage').at(-1).body.text, /Nechta dona keldi/);
+    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '5 dona' } }), cfg);
+    assert.match(sent('sendMessage').at(-1).body.text, /Tannarx 77 000 so'm\. O'zgarmagan bo'lsa «-»/);
+    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '80000' } }), cfg);
+    assert.match(sent('sendMessage').at(-1).body.text, /Tannarx: 80 000 so'm \(avval 77 000 so'm\)[\s\S]*Keldi: 5 dona → Do'kon[\s\S]*To'g'rimi/);
+    assert.equal(bitoCalls.filter((c) => c.path === '/purchase/create').length, 0);
+    await ab.handleAddbotUpdate(upd({ callback_query: { id: 'k2', from: FROM, message: { chat: CHAT, message_id: 6 }, data: 'ab:kok' } }), cfg);
+    const pu = bitoCalls.find((c) => c.path === '/purchase/create').body;
+    const item = pu.orders[0].products[0];
+    assert.deepEqual([item.product_id, item.amount, item.cost], ['kp1', 5, 80000]);
+    assert.deepEqual(item.prices.map((x) => x.amount), [155000, 193750]);
+    assert.equal(bitoCalls.filter((c) => c.path === '/product/create').length, 0);
+    assert.match(sent('sendMessage').at(-1).body.text, /Kirim №10147[\s\S]*\+5 dona → Do'kon/);
+    assert.equal(await redis.get(store.K.flag('addbot:kirim:555')), null);
+    // SKU aniq yozilsa darhol tanlanadi; «-» eski tannarx; bekor
+    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '/kirim' } }), cfg);
+    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '700001' } }), cfg);
+    assert.match(sent('sendMessage').at(-1).body.text, /Nechta dona keldi/);
+    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '2' } }), cfg);
+    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '-' } }), cfg);
+    assert.match(sent('sendMessage').at(-1).body.text, /Tannarx: 77 000 so'm\n/);
+    await ab.handleAddbotUpdate(upd({ callback_query: { id: 'k3', from: FROM, message: { chat: CHAT, message_id: 7 }, data: 'ab:kno' } }), cfg);
+    assert.match(sent('sendMessage').at(-1).body.text, /Kirim bekor qilindi/);
+    assert.equal(bitoCalls.filter((c) => c.path === '/purchase/create').length, 1);
+  } finally {
+    products.splice(products.length - add.length, add.length);
+    await redis.del(store.K.flag('addbot:kirim:555'));
+  }
 });
 
 test('🎨 sozlamalar: model almashsa narx o\'zi qo\'yiladi', async () => {
