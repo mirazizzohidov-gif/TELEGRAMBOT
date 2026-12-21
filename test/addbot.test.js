@@ -381,7 +381,9 @@ test('📥 Kirim: bor mahsulotni topib, soni va tannarx bilan kirim qiladi', asy
     assert.match(info, /Chakana: 155 000 so'm · 📦 Ulgurji: 193 750 so'm/);
     assert.match(sent('sendMessage').at(-1).body.text, /Nechta dona keldi/);
     await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '5 dona' } }), cfg);
-    assert.match(sent('sendMessage').at(-1).body.text, /Tannarx 77 000 so'm\. O'zgarmagan bo'lsa «-»/);
+    const q = sent('sendMessage').at(-1).body;
+    assert.match(q.text, /Keldi: 5 dona → Do'kon[\s\S]*Tannarx to'g'rimi\?/);
+    assert.equal(q.reply_markup.inline_keyboard[0][0].callback_data, 'ab:kok');
     await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '80000' } }), cfg);
     assert.match(sent('sendMessage').at(-1).body.text, /Tannarx: 80 000 so'm \(avval 77 000 so'm\)[\s\S]*Keldi: 5 dona → Do'kon[\s\S]*To'g'rimi/);
     assert.equal(bitoCalls.filter((c) => c.path === '/purchase/create').length, 0);
@@ -397,12 +399,19 @@ test('📥 Kirim: bor mahsulotni topib, soni va tannarx bilan kirim qiladi', asy
     await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '/kirim' } }), cfg);
     await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '700001' } }), cfg);
     assert.match(sent('sendMessage').at(-1).body.text, /Nechta dona keldi/);
-    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '2' } }), cfg);
-    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '-' } }), cfg);
-    assert.match(sent('sendMessage').at(-1).body.text, /Tannarx: 77 000 so'm\n/);
-    await ab.handleAddbotUpdate(upd({ callback_query: { id: 'k3', from: FROM, message: { chat: CHAT, message_id: 7 }, data: 'ab:kno' } }), cfg);
+    assert.equal(sent('sendMessage').at(-1).body.reply_markup.inline_keyboard[0][1].callback_data, 'ab:kq:2');
+    // tez yo'l: «2» tugmasi → «✅ To'g'ri — kirim qilish» (tannarx o'zgarmaydi)
+    await ab.handleAddbotUpdate(upd({ callback_query: { id: 'k3', from: FROM, message: { chat: CHAT, message_id: 7 }, data: 'ab:kq:2' } }), cfg);
+    assert.match(sent('sendMessage').at(-1).body.text, /Tannarx: 77 000 so'm\n🔢 Keldi: 2 dona/);
+    await ab.handleAddbotUpdate(upd({ callback_query: { id: 'k4', from: FROM, message: { chat: CHAT, message_id: 8 }, data: 'ab:kok' } }), cfg);
+    const pu2 = bitoCalls.filter((c) => c.path === '/purchase/create').at(-1).body.orders[0].products[0];
+    assert.deepEqual([pu2.amount, pu2.cost], [2, 77000]);
+    // bekor
+    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '/kirim' } }), cfg);
+    await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '700001' } }), cfg);
+    await ab.handleAddbotUpdate(upd({ callback_query: { id: 'k5', from: FROM, message: { chat: CHAT, message_id: 9 }, data: 'ab:kno' } }), cfg);
     assert.match(sent('sendMessage').at(-1).body.text, /Kirim bekor qilindi/);
-    assert.equal(bitoCalls.filter((c) => c.path === '/purchase/create').length, 1);
+    assert.equal(bitoCalls.filter((c) => c.path === '/purchase/create').length, 2);
   } finally {
     products.splice(products.length - add.length, add.length);
     await redis.del(store.K.flag('addbot:kirim:555'));
