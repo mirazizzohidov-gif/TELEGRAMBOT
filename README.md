@@ -35,6 +35,7 @@ Vercel → loyiha → **Settings → Environment Variables**. O'zgartirgandan ke
 | `BITO_FILE_URL` | yo'q | Standart: `https://api.bito.uz/upload-api/public` |
 | `BITO_CACHE_TTL` | yo'q | BITO mahsulot/narx/chegirma keshi (soniya). Standart `600` (10 daqiqa), `0` — keshsiz |
 | `BITO_TIMEOUT_MS` | yo'q | BITO so'rovi uchun kutish vaqti (ms). Standart `60000`. Timeout yoki 5xx bo'lsa 2 soniyadan keyin 1 marta qayta uriniladi |
+| `BITO_METHOD_GAP_MS` | yo'q | Sekundiga bitta so'rov cheklovi bor BITO metodlari (narxlar ro'yxati va 10021 qaytarganlar) orasidagi vaqt (ms). Standart `1200` |
 | `BITO_DISCOUNT_PATH` | yo'q | Chegirmalar endpointi. Standart `/discount/get-all` (ishlamasa `/discount/get-paging`) |
 | `LOW_STOCK_THRESHOLD` | yo'q | "Kam qoldi" chegarasi (dona), standart `3`. Admin panelda o'zgartiriladi |
 | `RESTOCK_POST` | yo'q | `false` — "🔄 Qayta keldi" avtopostining standart holati o'chiq (standart yoqilgan). Admin panelda o'zgartiriladi |
