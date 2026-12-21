@@ -7,6 +7,7 @@ process.env.BOT_TOKEN = 'MAIN';
 process.env.BITO_API_KEY = 'k';
 process.env.GEMINI_API_KEY = 'g'.repeat(30);
 process.env.BITO_MIN_GAP_MS = '1';
+process.env.BITO_METHOD_GAP_MS = '1';
 
 const store = await import('../lib/store.js');
 const redis = new MemRedis();
