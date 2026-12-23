@@ -23,6 +23,7 @@ import { blPost, blSetCfg, blView } from '../lib/backlog.js';
 import { boAckFromDash, boAppNewKey, boAppTest, boPoTest, boSetCfg, boTest, boView } from '../lib/bito-orders.js';
 import { srvBackupNow, srvSetCfg, srvView } from '../lib/srvops.js';
 import { salesView } from '../lib/salesweb.js';
+import { lossView, setGoal, setLossReason, tahlilList, tahlilView } from '../lib/tahlil.js';
 import { ordersView } from '../lib/ordersweb.js';
 import { bitoStatPoll, bitoStatLastError } from '../lib/bitostat.js';
 import { finPoll } from '../lib/bitofin.js';
@@ -101,10 +102,10 @@ export default async function handler(req, res) {
       }
     }
     const action = req.query?.action;
-    const adminOnly = String(action || '').startsWith('user_') || action === 'ig_token' || action === 'ig_remove' || action === 'yt_disconnect' || action === 'yt_keys' || action === 'yt_keys_del' || action === 'fb_keys' || action === 'fb_keys_del' || action === 'fb_disconnect' || action === 'tt_keys' || action === 'tt_keys_del' || action === 'tt_disconnect' || action === 'pin_keys' || action === 'pin_keys_del' || action === 'pin_disconnect' || action === 'th_keys' || action === 'th_keys_del' || action === 'th_disconnect' || action === 'stats_weekly_now' || String(action || '').startsWith('rival_') || action === 'rev_test';
+    const adminOnly = String(action || '').startsWith('user_') || action === 'ig_token' || action === 'ig_remove' || action === 'yt_disconnect' || action === 'yt_keys' || action === 'yt_keys_del' || action === 'fb_keys' || action === 'fb_keys_del' || action === 'fb_disconnect' || action === 'tt_keys' || action === 'tt_keys_del' || action === 'tt_disconnect' || action === 'pin_keys' || action === 'pin_keys_del' || action === 'pin_disconnect' || action === 'th_keys' || action === 'th_keys_del' || action === 'th_disconnect' || action === 'stats_weekly_now' || String(action || '').startsWith('rival_') || String(action || '').startsWith('savdo_') || action === 'rev_test';
     if (!can(me.role, adminOnly ? 'admin' : 'manage')) return deny();
     const a = String(action || '');
-    const tab = a === 'story_now' ? 'story' : a.startsWith('sold_') || a.startsWith('wh_move') ? 'sold' : a.startsWith('audit_') ? 'audit' : a.startsWith('ig_') ? 'ig' : a.startsWith('yt_') ? 'yt' : a.startsWith('fb_') ? 'fb' : a.startsWith('tt_') ? 'tt' : a.startsWith('pin_') ? 'pin' : a.startsWith('th_') ? 'th' : a.startsWith('warn_') ? 'warn' : a.startsWith('igdm_') ? 'igdm' : a.startsWith('stats_') ? 'stats' : a.startsWith('vpost_') ? 'vpost' : a.startsWith('last_') ? 'story' : a.startsWith('rev_') || a.startsWith('rival_') ? 'stats' : a.startsWith('mf_') ? 'mfb' : a.startsWith('bl_') ? 'back' : a.startsWith('bo_') ? 'border' : a.startsWith('srv_') ? 'srv' : null;
+    const tab = a === 'story_now' ? 'story' : a.startsWith('sold_') || a.startsWith('wh_move') ? 'sold' : a.startsWith('audit_') ? 'audit' : a.startsWith('ig_') ? 'ig' : a.startsWith('yt_') ? 'yt' : a.startsWith('fb_') ? 'fb' : a.startsWith('tt_') ? 'tt' : a.startsWith('pin_') ? 'pin' : a.startsWith('th_') ? 'th' : a.startsWith('warn_') ? 'warn' : a.startsWith('igdm_') ? 'igdm' : a.startsWith('stats_') ? 'stats' : a.startsWith('vpost_') ? 'vpost' : a.startsWith('last_') ? 'story' : a.startsWith('rev_') || a.startsWith('rival_') ? 'stats' : a.startsWith('mf_') ? 'mfb' : a.startsWith('bl_') ? 'back' : a.startsWith('bo_') ? 'border' : a.startsWith('srv_') ? 'srv' : a.startsWith('savdo_') ? 'savdo' : null;
     if (tab && !canTab(me, tab)) return denyTab();
     try {
       if (action === 'user_add') return res.status(200).json(await addUser(body?.name, body?.role, body?.tabs));
@@ -112,6 +113,8 @@ export default async function handler(req, res) {
       if (action === 'user_role') return res.status(200).json(await setUserRole(body?.id, body?.role));
       if (action === 'user_renew') return res.status(200).json(await renewUser(body?.id));
       if (action === 'user_remove') return res.status(200).json(await removeUser(body?.id));
+      if (action === 'savdo_reja') return res.status(200).json(await setGoal(body?.amount));
+      if (action === 'savdo_sabab') return res.status(200).json(await setLossReason(body?.name, Boolean(body?.loss)));
       if (action === 'story_now') return res.status(200).json(await storyNow(body?.id));
       if (action === 'sold_prepare') return res.status(200).json(await soldPrepare(body?.pids));
       if (action === 'wh_move_send') return res.status(200).json(await startWhMove(await getSettingsSafe(), { deadline: Date.now() + 50000 }));
@@ -265,7 +268,7 @@ export default async function handler(req, res) {
   }
   if (json) {
     const part = String(req.query?.part || '');
-    const tab = { '': 'report', story: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'aksiya', aksiya: 'aksiya', orders: 'orders' }[part];
+    const tab = { '': 'report', story: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', tahlil: 'savdo', yoqotish: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'aksiya', aksiya: 'aksiya', orders: 'orders' }[part];
     if (tab && !canTab(me, tab)) return denyTab();
   }
   if (json && req.query?.part === 'users') {
@@ -330,10 +333,10 @@ export default async function handler(req, res) {
       return res.status(500).json({ ok: false, error: err.message });
     }
   }
-  if (json && ['socsales', 'lastunits', 'reviews', 'rivals', 'mfeedback', 'backlog', 'border', 'srv', 'savdo', 'ombor', 'moliya', 'deadsale', 'aksiya'].includes(String(req.query?.part))) {
+  if (json && ['socsales', 'lastunits', 'reviews', 'rivals', 'mfeedback', 'backlog', 'border', 'srv', 'savdo', 'tahlil', 'yoqotish', 'ombor', 'moliya', 'deadsale', 'aksiya'].includes(String(req.query?.part))) {
     const part = String(req.query.part);
     // sales sums and rival prices: the owner (admin) only
-    if ((part === 'socsales' || part === 'rivals' || part === 'srv' || part === 'savdo' || part === 'ombor' || part === 'moliya' || part === 'deadsale' || part === 'aksiya') && !can(me.role, 'admin')) return deny();
+    if ((part === 'socsales' || part === 'rivals' || part === 'srv' || part === 'savdo' || part === 'tahlil' || part === 'yoqotish' || part === 'ombor' || part === 'moliya' || part === 'deadsale' || part === 'aksiya') && !can(me.role, 'admin')) return deny();
     try {
       const s = await getSettingsSafe();
       if (part === 'socsales') return res.status(200).json(await socSales({ days: Number(req.query?.days) || 7 }));
@@ -351,6 +354,12 @@ export default async function handler(req, res) {
         return res.status(200).json(d);
       }
       if (part === 'savdo') return res.status(200).json(await salesView(String(req.query?.p || '7'), { fresh: req.query?.refresh === '1' }));
+      if (part === 'tahlil') {
+        const p = String(req.query?.p || '7');
+        if (req.query?.g) return res.status(200).json(await tahlilList(p, { g: String(req.query.g), sold: req.query?.sold !== '0', offset: Number(req.query?.off) || 0 }));
+        return res.status(200).json(await tahlilView(p, { fresh: req.query?.refresh === '1' }));
+      }
+      if (part === 'yoqotish') return res.status(200).json(await lossView(String(req.query?.p || '7'), { fresh: req.query?.refresh === '1' }));
       return res.status(200).json(await rivalsView());
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
