@@ -168,3 +168,41 @@ test("sotuv hisoboti 60 sahifadan uzun bo'lsa ham to'liq o'qiladi", async () => 
   const r = await salesRange(day(5), day(0));
   assert.equal(r.rows[0].sold, 14000);
 });
+
+const slot = (k, t) => Date.parse(`${day(k)}T${t}:00+05:00`);
+test('yangilash vaqti: oxirgi o\'tgan vaqt, ertalabgacha — kechagi 22:00', () => {
+  assert.equal(T.lastSlot(slot(0, '13:04')), slot(0, '13:00'));
+  assert.equal(T.lastSlot(slot(0, '07:59')), slot(1, '22:00'));
+});
+
+test("belgilangan vaqtda tayyorlanadi: keyin ochilganda BITO'ga so'rov ketmaydi, qayta ishga tushganda ham", async () => {
+  const done = await T.warmTahlil();
+  assert.equal(done[0], 'asos');
+  assert.equal(done.length, 15); // asos + 7 yo'qotish + 7 savdo
+  assert.deepEqual(await T.warmTahlil(), []); // shu vaqt uchun bajarilgan
+  T.resetTahlil(); // server qayta ishga tushdi: xotira bo'sh, Redis bor
+  calls = [];
+  for (const p of ['1', '3', '5', '7', '15', '30', 'month']) {
+    assert.equal((await T.tahlilView(p)).ok, true);
+    assert.equal((await T.lossView(p)).ok, true);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('ertalabki birinchi vaqtda eski kunlar ham qayta o\'qiladi, keyingisida faqat oxirgi kunlar', async () => {
+  const oldest = () => Math.min(...calls.filter((c) => c.path.includes('trade')).map((c) => Date.parse(c.b.date_from)));
+  await T.tahlilView('7');
+  calls = [];
+  await T.warmTahlil({ now: slot(-1, '08:01') });
+  assert.ok(oldest() < Date.now() - 140 * DAY);
+});
+
+test("bir qismi olinmasa ham yo'qotishlar saqlanadi va sahifa qayta yuklamaydi", async () => {
+  byItemBroken = true;
+  await T.warmTahlil();
+  calls = [];
+  const d = await T.lossView('7');
+  assert.ok(d.ref_error);
+  assert.equal(d.loss.units, 3);
+  assert.equal(calls.length, 0);
+});
