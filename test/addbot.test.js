@@ -575,16 +575,38 @@ test('🖨 Pechat: avto rejimda saqlash va kirimdan keyin navbatga tushadi; API 
     tgCalls = [];
     await say(cfg, '700001 2');
     await tap(cfg, 'ab:kok');
-    const kb = sent('sendMessage').at(-2).body.reply_markup.inline_keyboard;
-    assert.deepEqual(kb[1].map((b) => b.callback_data), ['ab:kpp:1:kp1', 'ab:kpp:2:kp1', 'ab:kpp:5:kp1']);
-    await tap(cfg, 'ab:kpp:2:kp1');
-    assert.match(lastText(), /2 ta yorliq pechatga yuborildi/);
-    assert.deepEqual((await pr.takeJobs()).map((j) => j.copies), [2]);
+    // kirimdan keyin «nechta yorliq?» xabari: soni kirim soni, son yozilsa tugma o'zgaradi
+    const ask = sent('sendMessage').at(-1);
+    assert.match(ask.body.text, /Soni: <b>2<\/b>/);
+    assert.equal(ask.body.reply_markup.inline_keyboard[0][0].text, '🖨 Chiqarish — 2 ta');
+    const askId = (await redis.get(store.K.flag('addbot:printask:555'))).msg_id;
+    assert.ok(askId);
+    await say(cfg, '7');
+    assert.equal(sent('editMessageText').at(-1).body.message_id, askId);
+    assert.equal(sent('editMessageText').at(-1).body.reply_markup.inline_keyboard[0][0].text, '🖨 Chiqarish — 7 ta');
+    await say(cfg, '4');
+    assert.equal(sent('editMessageText').at(-1).body.reply_markup.inline_keyboard[0][0].text, '🖨 Chiqarish — 4 ta');
+    await say(cfg, '99');
+    assert.match(lastText(), /1 dan 50 gacha/);
+    assert.deepEqual(await pr.takeJobs(), []);
+    const tapMsg = (data, message_id) => ab.handleAddbotUpdate(upd({ callback_query: { id: String(Math.random()), from: FROM, message: { chat: CHAT, message_id }, data } }), cfg);
+    await tapMsg('ab:kpg', askId);
+    assert.match(sent('editMessageText').at(-1).body.text, /4 ta yorliq pechatga yuborildi/);
+    assert.deepEqual((await pr.takeJobs()).map((j) => [j.pid, j.copies]), [['kp1', 4]]);
+    assert.equal(await redis.get(store.K.flag('addbot:printask:555')), null);
+    // eski tugma qayta bosilsa hech narsa chiqmaydi
+    await tapMsg('ab:kpg', askId);
+    assert.deepEqual(await pr.takeJobs(), []);
     await say(cfg, ab.QOLDIQ_BTN);
     await say(cfg, '700001');
     assert.ok(sent('sendMessage').at(-1).body.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'ab:kpq'));
     await tap(cfg, 'ab:kpq');
-    assert.deepEqual(lastKb()[0].map((b) => b.text), ['🖨 1', '🖨 2', '🖨 3', '🖨 5', '🖨 10']);
+    assert.equal(lastKb()[0][0].text, '🖨 Chiqarish — 1 ta');
+    await say(cfg, '3');
+    const id2 = (await redis.get(store.K.flag('addbot:printask:555'))).msg_id;
+    await tapMsg('ab:kpx', id2);
+    assert.match(sent('editMessageText').at(-1).body.text, /chiqarilmadi/);
+    assert.deepEqual(await pr.takeJobs(), []);
     // yangi kalit
     const old = cfg.print_token;
     await ab.setCfg({ print_token: 'new' });
@@ -593,6 +615,7 @@ test('🖨 Pechat: avto rejimda saqlash va kirimdan keyin navbatga tushadi; API 
     products.splice(products.length - KP.length, KP.length);
     await redis.del(store.K.flag('addbot:kirim:555'));
     await redis.del(store.K.flag('addbot:mode:555'));
+    await redis.del(store.K.flag('addbot:printask:555'));
     await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS });
   }
 });
