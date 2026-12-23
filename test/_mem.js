@@ -74,6 +74,11 @@ export class MemRedis {
     this.m.set(k, l.slice(s < 0 ? Math.max(0, l.length + s) : s, e < 0 ? l.length + e + 1 : e + 1));
     return 'OK';
   }
+  async lpop(k, n) {
+    const l = this.l(k);
+    if (n === undefined) return l.length ? this.dec(l.shift()) : null;
+    return l.length ? l.splice(0, n).map(this.dec) : null;
+  }
   async llen(k) {
     return this.l(k).length;
   }
