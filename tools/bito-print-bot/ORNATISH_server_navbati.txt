@@ -1,0 +1,26 @@
+📦 MAHSULOT QO'SHISH BOTI → AVTO PECHAT (bito-print-bot uchun qo'shimcha)
+=====================================================================
+
+Nima qiladi: Telegram'dagi mahsulot qo'shish boti yangi mahsulotni saqlaganda yoki kirim
+qilganda, yorliq ishi serverdagi navbatga tushadi. Do'kondagi kompyuterdagi bito-print-bot
+har 3 soniyada navbatni so'rab oladi va printerdan chiqaradi. Port ochish shart emas.
+
+O'RNATISH (bir marta, 3 daqiqa):
+1. Botni to'xtating ("9_botni_toxtatish.bat").
+2. Shu papkadagi 2 ta faylni bito-print-bot papkasiga ko'chiring (bot.py ustidan yozing):
+     server_queue.py   (yangi fayl)
+     bot.py            (oxiriga 5 qator qo'shilgan, boshqasi o'zgarmagan)
+3. Dashboard → 📦 Mahsulot qo'shish → 🖨 Yorliq pechati: rejimni tanlang
+   ("Tugma bilan" yoki "Avtomatik") va «Saqlash» ni bosing.
+   Pastda [server] bo'limi chiqadi — uni to'liq nusxalab, config.ini oxiriga qo'shing:
+     [server]
+     url = https://.../api/addbot-print
+     token = ...
+     interval = 3
+4. Botni qayta ishga tushiring ("3_botni_ishga_tushirish.bat").
+   bot.log da "Server navbati yoqildi" yozuvi chiqadi, dashboardda esa
+   "✅ Kompyuter ulangan".
+
+Yorliq sizning hozirgi shabloningiz, printeringiz va narx turingiz bilan chiqadi.
+Pechat tarixida "Mahsulot boti" nomi bilan yoziladi.
+O'chirish: config.ini dan [server] bo'limini olib tashlang yoki dashboardda "O'chiq".

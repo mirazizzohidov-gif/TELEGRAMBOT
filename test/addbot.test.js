@@ -533,6 +533,70 @@ test('📷 Shtrix-kod rasmi: kirim rejimida mahsulot topiladi; yangi rejimida «
     assert.equal(lastKb()[0][0].callback_data, 'ab:knew');
   }));
 
+test('🖨 Pechat: avto rejimda saqlash va kirimdan keyin navbatga tushadi; API kalit bilan oladi va natija xabari keladi', async () => {
+  const pr = await import('../lib/addprint.js');
+  const api = (await import('../api/addbot-print.js')).default;
+  const call = async (method, headers = {}, body) => {
+    let out;
+    const res = { status: (c) => ({ json: (j) => (out = { c, j }) }) };
+    await api({ method, headers, body }, res);
+    return out;
+  };
+  await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS, on: true, token: 'ADD', secret: 's', users: ['555'] });
+  // o'chiq: API yopiq
+  assert.equal((await call('GET', { 'x-print-token': 'x' })).c, 403);
+  // avto yoqilsa kalit o'zi yaratiladi
+  assert.equal((await ab.setCfg({ print_mode: 'auto' })).ok, true);
+  let cfg = await ab.getCfg();
+  assert.equal(cfg.print_mode, 'auto');
+  assert.match(cfg.print_token, /^[a-f0-9]{48}$/);
+  assert.equal((await call('GET', { 'x-print-token': 'noto\'g\'ri' })).c, 401);
+  products.push(...KP);
+  try {
+    tgCalls = [];
+    await say(cfg, ab.KIRIM_BTN);
+    await say(cfg, '700001 3');
+    await tap(cfg, 'ab:kok');
+    assert.match(sent('sendMessage').at(-2).body.text, /🖨 3 ta yorliq pechatga yuborildi\n⚠️ Pechat kompyuteri hali ulanmagan/);
+    // kompyuter so'raydi
+    const g = await call('GET', { 'x-print-token': cfg.print_token });
+    assert.equal(g.c, 200);
+    assert.deepEqual(g.j.jobs.map((j) => [j.pid, j.copies]), [['kp1', 3]]);
+    assert.deepEqual((await call('GET', { 'x-print-token': cfg.print_token })).j.jobs, []);
+    // natija → Telegram xabari
+    tgCalls = [];
+    const p = await call('POST', { 'x-print-token': cfg.print_token }, { id: g.j.jobs[0].id, ok: true, name: 'Mashina X7 qizil' });
+    assert.equal(p.j.known, true);
+    assert.match(sent('sendMessage').at(-1).body.text, /Chiqarildi: Mashina X7 qizil — 3 dona/);
+    assert.ok((await pr.printStatus()).seen > 0);
+    // tugma rejimi: kirimdan keyin 🖨 tugmalari, qoldiq kartochkasida «🖨 Yorliq chiqarish»
+    await ab.setCfg({ print_mode: 'button' });
+    cfg = await ab.getCfg();
+    tgCalls = [];
+    await say(cfg, '700001 2');
+    await tap(cfg, 'ab:kok');
+    const kb = sent('sendMessage').at(-2).body.reply_markup.inline_keyboard;
+    assert.deepEqual(kb[1].map((b) => b.callback_data), ['ab:kpp:1:kp1', 'ab:kpp:2:kp1', 'ab:kpp:5:kp1']);
+    await tap(cfg, 'ab:kpp:2:kp1');
+    assert.match(lastText(), /2 ta yorliq pechatga yuborildi/);
+    assert.deepEqual((await pr.takeJobs()).map((j) => j.copies), [2]);
+    await say(cfg, ab.QOLDIQ_BTN);
+    await say(cfg, '700001');
+    assert.ok(sent('sendMessage').at(-1).body.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'ab:kpq'));
+    await tap(cfg, 'ab:kpq');
+    assert.deepEqual(lastKb()[0].map((b) => b.text), ['🖨 1', '🖨 2', '🖨 3', '🖨 5', '🖨 10']);
+    // yangi kalit
+    const old = cfg.print_token;
+    await ab.setCfg({ print_token: 'new' });
+    assert.notEqual((await ab.getCfg()).print_token, old);
+  } finally {
+    products.splice(products.length - KP.length, KP.length);
+    await redis.del(store.K.flag('addbot:kirim:555'));
+    await redis.del(store.K.flag('addbot:mode:555'));
+    await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS });
+  }
+});
+
 test('🎨 sozlamalar: model almashsa narx o\'zi qo\'yiladi', async () => {
   await redis.set(store.K.flag('addbot:cfg'), { ...ab.DEFAULTS });
   const r = await ab.setCfg({ photo_on: true, photo_model: 'gemini-3-pro-image', photo_cents: '4.5', photo_max_cents: '15' });
