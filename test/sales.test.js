@@ -91,7 +91,9 @@ test('BITO_SALES_PATH is tried first; the old "/report/..." guesses are gone', a
   process.env.BITO_SALES_PATH = '/reports/custom/sales';
   routes['/reports/trade/by-product/pagin'] = () => ({ data: [], total: 0 });
   await sales.salesByItem(30);
-  assert.deepEqual(calls.map((c) => c.path), ['/reports/custom/sales', '/reports/trade/by-product/pagin']);
+  // 30 days are read week by week; the wrong path is asked once per page at most, the right one answers
+  assert.deepEqual(calls.slice(0, 2).map((c) => c.path), ['/reports/custom/sales', '/reports/trade/by-product/pagin']);
+  assert.equal(calls.filter((c) => c.path === '/reports/trade/by-product/pagin').length, 5);
   delete process.env.BITO_SALES_PATH;
   assert.ok(sales.SALES_PATHS.every((p) => p.startsWith('/reports/')));
   reset();
