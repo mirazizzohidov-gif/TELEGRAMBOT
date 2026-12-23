@@ -9,7 +9,7 @@ process.env.BITO_MIN_GAP_MS = '1';
 process.env.BITO_METHOD_GAP_MS = '1';
 const store = await import('../lib/store.js');
 const costs = await import('../lib/costs.js');
-const { salesRange } = await import('../lib/sales.js');
+const { salesRange, weekChunks } = await import('../lib/sales.js');
 const { periodRange, prevRange } = await import('../lib/salesweb.js');
 const T = await import('../lib/tahlil.js');
 
@@ -81,6 +81,7 @@ let calls;
 let lines;
 let products;
 let byItemBroken;
+let failBefore; // shu kundan eski hafta so'ralsa BITO xato beradi
 const iso = (k) => new Date(Date.parse(`${day(k)}T12:00:00+05:00`)).toISOString();
 const line = (pid, k, amount, total, extra = {}) => ({ _id: 't', amount, total_price: total, total_cost: 0, sold_at: iso(k), state: 'done', product: { _id: pid, name: pid }, ...extra });
 globalThis.fetch = async (url, opts) => {
@@ -88,6 +89,7 @@ globalThis.fetch = async (url, opts) => {
   const b = JSON.parse(opts.body || '{}');
   calls.push({ path, b });
   const page = (l) => answer({ data: l.slice((b.page - 1) * b.limit, b.page * b.limit), total: l.length });
+  if (path === '/reports/trade/by-product/pagin' && failBefore && b.date_from < failBefore) return { ok: false, status: 400, text: async () => JSON.stringify({ code: 1, message: 'xato' }) };
   if (path === '/reports/trade/by-product/pagin') return page(lines.filter((x) => Date.parse(x.sold_at) >= Date.parse(b.date_from) && Date.parse(x.sold_at) <= Date.parse(b.date_to)));
   if (path === '/product/get-paging') return page(products);
   if (path === '/price/items/get-paging') return page(products.map((p) => ({ product: { _id: p._id }, amount: b.price_id === costs.RETAIL_PRICE_ID() ? 200 : 100 })));
@@ -113,6 +115,7 @@ beforeEach(() => {
   T.resetTahlil();
   calls = [];
   byItemBroken = false;
+  failBefore = '';
   products = [
     { _id: 'p1', name: 'p1', sku: '1', organizations: [{ amount: 5 }], created_at: iso(200) },
     { _id: 'p2', name: 'p2', sku: '2', organizations: [{ amount: 5 }], created_at: iso(200) },
@@ -205,4 +208,28 @@ test("bir qismi olinmasa ham yo'qotishlar saqlanadi va sahifa qayta yuklamaydi",
   assert.ok(d.ref_error);
   assert.equal(d.loss.units, 3);
   assert.equal(calls.length, 0);
+});
+
+const trades = () => calls.filter((c) => c.path.includes('trade'));
+test("5 oylik sotuv haftalab so'raladi; uzilsa, keyingi urinish tayyor haftalarni qayta o'qimaydi", async () => {
+  failBefore = day(70);
+  assert.ok((await T.tahlilView('7')).error);
+  assert.ok(trades().every((c) => Date.parse(c.b.date_to) - Date.parse(c.b.date_from) <= 7 * DAY));
+  const got = new Set(trades().filter((c) => c.b.date_from >= failBefore && c.b.date_from < day(0)).map((c) => c.b.date_from));
+  assert.ok(got.size >= 9);
+  T.resetTahlil(); // server qayta ishga tushdi
+  failBefore = '';
+  calls = [];
+  const d = await T.tahlilView('30');
+  assert.equal(d.ok, true);
+  assert.equal(d.groups.A.sold + d.groups.B.sold + d.groups.C.sold + d.groups.D.sold + d.groups.N.sold + d.groups.X.sold, 9);
+  assert.equal(trades().filter((c) => got.has(c.b.date_from)).length, 0);
+});
+
+test("haftalarga bo'lish: kun tushib qolmaydi va takrorlanmaydi", async () => {
+  const w = weekChunks('2026-10-01', '2026-10-16');
+  assert.deepEqual(w, [['2026-10-10', '2026-10-16'], ['2026-10-03', '2026-10-09'], ['2026-10-01', '2026-10-02']]);
+  lines = Array.from({ length: 40 }, (_, k) => line('p1', k, 1, 10));
+  const r = await salesRange(day(39), day(0));
+  assert.deepEqual([r.rows[0].sold, r.days.length], [40, 40]);
 });
