@@ -114,3 +114,46 @@ test('begona manzil navbatga olinmaydi', async () => {
   assert.equal((await tr.trialAdd({ url: 'https://evil.test/media/trial/a.mp4' })).ok, false);
   assert.equal((await tr.trialAdd({ url: 'https://bot.test/media/vpost/a.mp4' })).ok, false);
 });
+
+test('nusxa: 2-akkaunt Reels\'i asosiyga probniy bo\'lib chiqadi; jadval o\'chiq bo\'lsa ham', async () => {
+  const ig = await import('../lib/ig.js');
+  await setup({ on: false, mirror: 'a', mirror_max: 1 });
+  await store.redis().hset(store.K.flag('ig:tok'), { b: { token: 'TB', user_id: '22', username: 'mix2', refreshed_at: Date.now() } });
+  const slot = { on: true, types: { new: true }, stories_posts: false, hours_from: '00:00', hours_to: '23:59', gap_min: 0 };
+  await store.updateSettings({ ig: { a: { ...slot, on: false }, b: { ...slot, formats: { photo: false, reels: true, carousel: false } } } });
+  const s = await store.getSettings();
+  await ig.igAfterPost({ product_id: 'P1', sku: '1001', name: 'Hamyon', image_url: 'https://img.test/1.png', price: 90000, type: 'new', fresh: true, stock: 5, desc: 'Charm', tags: '#t' }, s);
+  assert.equal((await ig.igTick(s, { deadline: Date.now() + 900000 })).reels, 1);
+  await tr.trialTick();
+  await tr.trialTick();
+  assert.deepEqual(media().map((c) => c.body.access_token), ['TB', 'TA']);
+  const [plain, trial] = media().map((c) => c.body);
+  assert.equal(plain.share_to_feed, 'true'); // 2-akkaunt avvalgidek
+  assert.equal('trial_params' in plain, false);
+  assert.equal(trial.video_url, plain.video_url);
+  assert.ok(trial.trial_params);
+  assert.match(trial.caption, /Hamyon/);
+  const v = await tr.trialView();
+  assert.equal(v.jobs.length, 0);
+  assert.equal(v.accounts[0].copies, 1);
+  assert.equal(v.accounts[0].today, 0);
+  // kunlik son to'ldi
+  assert.equal(await tr.trialMirror('b', { product_id: 'P2', name: 'Y' }, 'https://bot.test/api/igvid?d=2', await store.getSettings()), null);
+});
+
+test('nusxa: o\'chirilgan, teskari yo\'nalish, 24 soatdan eski yoki tugagan mahsulot chiqmaydi', async () => {
+  await setup({ on: false }); // o'zi yoqilmaguncha o'chiq
+  const item = { product_id: 'P1', name: 'X', sku: '1', price: 1 };
+  const go = async (from) => tr.trialMirror(from, item, 'https://bot.test/api/igvid?d=1', await store.getSettings());
+  assert.equal(await go('b'), null);
+  await tr.trialSetCfg({ slots: ['a'], from: '00:00', to: '23:59', mirror: 'a' });
+  assert.equal(await go('a'), null);
+  const id = await go('b');
+  const key = store.K.flag('igtrial:jobs');
+  await store.redis().hset(key, { [id]: { ...(await store.redis().hget(key, id)), at: Date.now() - 25 * 3600000 } });
+  await go('b');
+  await store.redis().hset(store.K.stockOut, { P1: 1 });
+  await tr.trialTick();
+  assert.equal(media().length, 0);
+  assert.equal((await tr.trialView()).jobs.length, 0);
+});
