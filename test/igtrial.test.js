@@ -117,7 +117,7 @@ test('begona manzil navbatga olinmaydi', async () => {
 
 test('nusxa: 2-akkaunt Reels\'i asosiyga probniy bo\'lib chiqadi; jadval o\'chiq bo\'lsa ham', async () => {
   const ig = await import('../lib/ig.js');
-  await setup({ on: false });
+  await setup({ on: false, mirror: 'a', mirror_max: 1 });
   await store.redis().hset(store.K.flag('ig:tok'), { b: { token: 'TB', user_id: '22', username: 'mix2', refreshed_at: Date.now() } });
   const slot = { on: true, types: { new: true }, stories_posts: false, hours_from: '00:00', hours_to: '23:59', gap_min: 0 };
   await store.updateSettings({ ig: { a: { ...slot, on: false }, b: { ...slot, formats: { photo: false, reels: true, carousel: false } } } });
@@ -137,10 +137,12 @@ test('nusxa: 2-akkaunt Reels\'i asosiyga probniy bo\'lib chiqadi; jadval o\'chiq
   assert.equal(v.jobs.length, 0);
   assert.equal(v.accounts[0].copies, 1);
   assert.equal(v.accounts[0].today, 0);
+  // kunlik son to'ldi
+  assert.equal(await tr.trialMirror('b', { product_id: 'P2', name: 'Y' }, 'https://bot.test/api/igvid?d=2', await store.getSettings()), null);
 });
 
 test('nusxa: o\'chirilgan, teskari yo\'nalish, 24 soatdan eski yoki tugagan mahsulot chiqmaydi', async () => {
-  await setup({ on: false, mirror: '' });
+  await setup({ on: false }); // o'zi yoqilmaguncha o'chiq
   const item = { product_id: 'P1', name: 'X', sku: '1', price: 1 };
   const go = async (from) => tr.trialMirror(from, item, 'https://bot.test/api/igvid?d=1', await store.getSettings());
   assert.equal(await go('b'), null);
