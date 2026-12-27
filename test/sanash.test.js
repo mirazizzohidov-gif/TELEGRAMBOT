@@ -207,6 +207,19 @@ test("telefon: katalog, yangi mahsulot va qoldiq o'zgarishi, javonlar; tannarx c
   assert.equal((await rows(s))[9].fresh, true);
 });
 
+test('umumiy hisob: hamma xodimlar birga, o\'chirilgan yozuv va qoldig\'i yo\'q mahsulot hisobga kirmaydi', async () => {
+  const s = await start('sinov', 1);
+  const ask = async (ops = []) => (await I.sync(user, { now: Date.now(), ops: ops.map((o) => ({ sess: s.id, ...o })) })).prog;
+  assert.deepEqual(await ask(), { done: 0, left: 4 });
+  const a = op({ pid: pid(1), qty: 7 });
+  assert.deepEqual(await ask([a, op({ pid: pid(1), qty: 1 }), op({ pid: pid(2), qty: 5 })]), { done: 2, left: 2 });
+  await S.userAdd({ name: 'B', login: 'bobur', pass: '4821' });
+  const b = await S.userByToken((await S.login({ login: 'bobur', pass: '4821' })).token);
+  assert.deepEqual((await I.sync(b, { now: Date.now(), ops: [{ sess: s.id, ...op({ pid: pid(3), qty: 3 }) }] })).prog, { done: 3, left: 1 });
+  assert.deepEqual((await I.dashView({}, true)).prog, { done: 3, left: 1 });
+  assert.deepEqual(await ask([{ ...a, v: 2, del: 1 }]), { done: 3, left: 1 });
+});
+
 test('bekor qilish: BITO tegilmaydi, sonlar saqlanadi, qayta ochiladi; tayyorlanayotgani ham bekor bo\'ladi', async () => {
   const s = await start('sinov', 1);
   await send(s, op({ pid: pid(1), qty: 6 }));
