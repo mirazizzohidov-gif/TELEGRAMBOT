@@ -863,3 +863,10 @@ Tugaganda: "✅ Tekshiruv tugadi: 5627 ta mahsulot tekshirildi. ❌ Tugagan: N t
 - Kanal postlarida "🛒 Buyurtma berish" tugmasi bor. Kanallarga albom yuborilmaydi: albom tugmani qo'llamaydi, shuning uchun har mahsulot alohida post. Postlar orasida 3 soniya (kanal daqiqasiga ~20 post qabul qiladi); Telegram 429 bersa `retry_after` qadar kutiladi, vaqt yetmasa navbatga qaytadi. Eski "Albom rejimi" / "Random ko'rinishi: Albom" sozlamalari endi e'tiborga olinmaydi.
 - `vercel.json` funksiyalarga 300 soniya beradi (Fluid compute, yangi loyihalarda standart yoqilgan). Deploy shu sababli xato bersa, **Settings → Functions → Fluid Compute** ni yoqing.
 - Webhook o'rnatilgandan keyin `getUpdates` ishlamaydi — biznes ulanishlar bazaga webhook orqali yoziladi, `/api/business-id` ularni bazadan qaytaradi.
+
+## 📋 Sanash (do'kon qoldig'ini sanash)
+
+- Rahbar: dashboard → «📋 Sanash» (xodimlar logini, sanashni boshlash/yakunlash, farqlar, Excel/PDF, BITO'ni to'g'rilash, «↩ Qaytarish»). Kodi: `lib/sanash/`, sahifasi `lib/sanash/web/dash.js`.
+- Xodim: `/api/sanash` sahifasi («Mix Sanash» ilovasi shuni ochadi). Katalog, rasmlar va sonlar telefonda saqlanadi, internetsiz ishlaydi; yozuvlar o'z id'si bilan ketadi, qayta yuborilsa ikki marta sanalmaydi.
+- Son o'sha mahsulot sanalgan paytdagi BITO qoldig'i bilan solishtiriladi (`report.js`), shuning uchun sanash paytidagi sotuv farqqa aralashmaydi.
+- To'g'rilash (`apply.js`): kam chiqqani `/write-off/create` («Sanash» sababi), ortig'i `/purchase/create`; hujjat izohidagi `#belgi` bo'yicha takror yaratilishdan saqlanadi. BITO reviziyasi ishlatilmaydi: API orqali sanalgan sonni yozib bo'lmaydi.
