@@ -207,6 +207,28 @@ test("telefon: katalog, yangi mahsulot va qoldiq o'zgarishi, javonlar; tannarx c
   assert.equal((await rows(s))[9].fresh, true);
 });
 
+test('bekor qilish: BITO tegilmaydi, sonlar saqlanadi, qayta ochiladi; tayyorlanayotgani ham bekor bo\'ladi', async () => {
+  const s = await start('sinov', 1);
+  await send(s, op({ pid: pid(1), qty: 6 }));
+  assert.equal((await I.dashAction('sanash_cancel', { sid: s.id }, true)).ok, true);
+  assert.equal((await I.sync(user, { now: Date.now(), ops: [] })).sess.state, 'arxiv');
+  assert.equal((await A.applyStart(s.id, 'kam', [pid(1)], { wait: true })).ok, false);
+  assert.equal(qty(1), 7);
+  assert.equal((await I.dashAction('sanash_open', { sid: s.id }, true)).ok, true);
+  // sinovda «topilmadi» o'rniga hamma sanalganlar chiqadi
+  const v = await I.dashView({ g: 'topilmadi' }, true);
+  assert.deepEqual([v.g, v.sess.state, v.rows.map((x) => [x.pid, x.group])], ['hammasi', 'open', [[pid(1), 'kam']]]);
+  await S.sessState(s.id, 'closed');
+  assert.equal((await S.sessState(s.id, 'bekor')).ok, false);
+  const { sess } = await S.sessStart({ name: 'B', kind: 'sinov', shelves: 1 });
+  const b = C.build(sess.id);
+  await S.sessState(sess.id, 'bekor');
+  await b;
+  assert.equal((await S.getSess(sess.id)).state, 'arxiv');
+  assert.equal((await S.sessState(s.id, 'open')).ok, false); // eskisi qayta ochilmaydi
+  assert.equal((await S.sessStart({ name: 'C', kind: 'sinov', shelves: 1 })).ok, true);
+});
+
 test('api: kalitsiz 401, sahifa va fayllar, Excel/PDF havolasi', async () => {
   const s = await start();
   await send(s, op({ pid: pid(1), qty: 5 }), op({ t: 'f', code: '555<b>', note: 'Qizil & mashina', qty: 2, shelf: 1 }));
