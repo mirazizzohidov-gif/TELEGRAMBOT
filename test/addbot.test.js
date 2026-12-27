@@ -119,7 +119,7 @@ globalThis.fetch = async (url, opts = {}) => {
     if (path === '/write-off/create') return ok({ code: 0, data: { _id: 'wo1', number: '77' } });
     if (path === '/purchase/set-state' || path.startsWith('/write-off/set-status/')) return ok({ code: 0, data: {} });
     if (path === '/file/upload') return ok({ code: 0, data: '/uploads/acc/integration/file-abc.jpg' });
-    if (path === '/product/create') return ok({ code: 0, data: { _id: 'new1', sku: body.sku } });
+    if (path === '/product/create') return takenSkus.has(body.sku) ? ok({ code: 26001, status_code: 400 }) : ok({ code: 0, data: { _id: 'new1', sku: body.sku } });
     if (path === '/purchase/create') return ok({ code: 0, data: { _id: 'pu1', number: '10147' } });
   }
   throw new Error(`unexpected fetch ${url}`);
@@ -128,6 +128,7 @@ globalThis.fetch = async (url, opts = {}) => {
 const CHAT = { id: 555, type: 'private' };
 const FROM = { id: 555 };
 const upd = (x) => ({ update_id: Math.random(), ...x });
+let takenSkus = new Set(); // o'chirilgan mahsulotda band qolgan SKU'lar (BITO 26001)
 const sent = (m) => tgCalls.filter((c) => c.method === m);
 
 test('to\'liq oqim', async () => {
@@ -166,9 +167,13 @@ test('to\'liq oqim', async () => {
   await ab.handleAddbotUpdate(upd({ message: { chat: CHAT, from: FROM, text: '2 dona' } }), cfg);
   assert.match(sent('editMessageCaption').at(-1).body.caption, /Soni: 2 dona[\s\S]*Hammasi tayyor/);
 
+  // 678331 o'chirilgan mahsulotda band (qidiruvda ko'rinmaydi) → BITO 26001 → keyingi SKU bilan qayta
+  takenSkus = new Set(['678331']);
   await ab.handleAddbotUpdate(upd({ callback_query: { id: 'q3', from: FROM, message: { chat: CHAT }, data: 'ab:save' } }), cfg);
-  const create = bitoCalls.find((c) => c.path === '/product/create').body;
-  assert.equal(create.sku, '678331');
+  takenSkus = new Set();
+  assert.deepEqual(bitoCalls.filter((c) => c.path === '/product/create').map((c) => c.body.sku), ['678331', '678332']);
+  const create = bitoCalls.filter((c) => c.path === '/product/create').at(-1).body;
+  assert.equal(create.sku, '678332');
   assert.equal(create.category_id, 'cat-lego');
   assert.equal(create.image, '/uploads/acc/integration/file-abc.jpg');
   assert.deepEqual(create.organizations[0].prices.map((x) => x.amount), [155000, 193750, 77000]);
@@ -177,10 +182,10 @@ test('to\'liq oqim', async () => {
   assert.equal(pu.orders[0].products[0].amount, 2);
   const done = sent('editMessageText').at(-1).body.text;
   assert.match(done, /BITO'ga qo'shildi/);
-  assert.match(done, /SKU: <code>678331<\/code>/);
+  assert.match(done, /SKU: <code>678332<\/code>/);
   assert.match(done, /Kirim №10147: 2 dona → Do'kon/);
   assert.match(done, /1 ta rasm qo'shildi/);
-  assert.equal(sent('sendMessage').at(-1).body.text, '<code>678331</code>'); // SKU alohida, nusxalash uchun
+  assert.equal(sent('sendMessage').at(-1).body.text, '<code>678332</code>'); // SKU alohida, nusxalash uchun
   assert.equal(await redis.get(store.K.flag('addbot:draft:555')), null);
 });
 
