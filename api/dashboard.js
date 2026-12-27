@@ -106,7 +106,7 @@ export default async function handler(req, res) {
     const adminOnly = String(action || '').startsWith('user_') || action === 'ig_token' || action === 'ig_remove' || action === 'yt_disconnect' || action === 'yt_keys' || action === 'yt_keys_del' || action === 'fb_keys' || action === 'fb_keys_del' || action === 'fb_disconnect' || action === 'tt_keys' || action === 'tt_keys_del' || action === 'tt_disconnect' || action === 'pin_keys' || action === 'pin_keys_del' || action === 'pin_disconnect' || action === 'th_keys' || action === 'th_keys_del' || action === 'th_disconnect' || action === 'stats_weekly_now' || String(action || '').startsWith('rival_') || String(action || '').startsWith('savdo_') || action === 'rev_test';
     if (!can(me.role, adminOnly ? 'admin' : 'manage')) return deny();
     const a = String(action || '');
-    const tab = a === 'story_now' ? 'story' : a.startsWith('sold_') || a.startsWith('wh_move') ? 'sold' : a.startsWith('audit_') ? 'audit' : a.startsWith('ig_') ? 'ig' : a.startsWith('yt_') ? 'yt' : a.startsWith('fb_') ? 'fb' : a.startsWith('tt_') ? 'tt' : a.startsWith('pin_') ? 'pin' : a.startsWith('th_') ? 'th' : a.startsWith('warn_') ? 'warn' : a.startsWith('igdm_') ? 'igdm' : a.startsWith('stats_') ? 'stats' : a.startsWith('vpost_') ? 'vpost' : a.startsWith('last_') ? 'story' : a.startsWith('rev_') || a.startsWith('rival_') ? 'stats' : a.startsWith('mf_') ? 'mfb' : a.startsWith('bl_') ? 'back' : a.startsWith('bo_') ? 'border' : a.startsWith('srv_') ? 'srv' : a.startsWith('savdo_') ? 'savdo' : a.startsWith('trial_') ? 'trial' : null;
+    const tab = a === 'story_now' ? 'story' : a.startsWith('sold_') || a.startsWith('wh_move') ? 'sold' : a.startsWith('audit_') ? 'audit' : a.startsWith('ig_') ? 'ig' : a.startsWith('yt_') ? 'yt' : a.startsWith('fb_') ? 'fb' : a.startsWith('tt_') ? 'tt' : a.startsWith('pin_') ? 'pin' : a.startsWith('th_') ? 'th' : a.startsWith('warn_') ? 'warn' : a.startsWith('igdm_') ? 'igdm' : a.startsWith('stats_') ? 'stats' : a.startsWith('vpost_') ? 'vpost' : a.startsWith('last_') ? 'story' : a.startsWith('rev_') || a.startsWith('rival_') ? 'stats' : a.startsWith('mf_') ? 'mfb' : a.startsWith('bl_') ? 'back' : a.startsWith('bo_') ? 'border' : a.startsWith('srv_') ? 'srv' : a.startsWith('savdo_') ? 'savdo' : a.startsWith('trial_') ? 'trial' : a.startsWith('sanash_') ? 'sanash' : null;
     if (tab && !canTab(me, tab)) return denyTab();
     try {
       if (action === 'user_add') return res.status(200).json(await addUser(body?.name, body?.role, body?.tabs));
@@ -114,6 +114,7 @@ export default async function handler(req, res) {
       if (action === 'user_role') return res.status(200).json(await setUserRole(body?.id, body?.role));
       if (action === 'user_renew') return res.status(200).json(await renewUser(body?.id));
       if (action === 'user_remove') return res.status(200).json(await removeUser(body?.id));
+      if (a.startsWith('sanash_')) return res.status(200).json(await (await import('../lib/sanash/index.js')).dashAction(a, body || {}, can(me.role, 'admin')));
       if (action === 'trial_cfg') return res.status(200).json(await trialSetCfg(body || {}));
       if (action === 'trial_add') return res.status(200).json(await trialAdd(body || {}));
       if (action === 'trial_job') return res.status(200).json(await trialJob(body?.id, String(body?.op || '')));
@@ -273,7 +274,7 @@ export default async function handler(req, res) {
   }
   if (json) {
     const part = String(req.query?.part || '');
-    const tab = { '': 'report', story: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', tahlil: 'savdo', yoqotish: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'aksiya', aksiya: 'aksiya', orders: 'orders', trial: 'trial' }[part];
+    const tab = { '': 'report', story: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', tahlil: 'savdo', yoqotish: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'aksiya', aksiya: 'aksiya', orders: 'orders', trial: 'trial', sanash: 'sanash' }[part];
     if (tab && !canTab(me, tab)) return denyTab();
   }
   if (json && req.query?.part === 'users') {
@@ -366,6 +367,13 @@ export default async function handler(req, res) {
       }
       if (part === 'yoqotish') return res.status(200).json(await lossView(String(req.query?.p || '7'), { fresh: req.query?.refresh === '1' }));
       return res.status(200).json(await rivalsView());
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+  if (json && req.query?.part === 'sanash') {
+    try {
+      return res.status(200).json(await (await import('../lib/sanash/index.js')).dashView(req.query, can(me.role, 'admin')));
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
     }
