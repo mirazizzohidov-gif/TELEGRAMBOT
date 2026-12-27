@@ -727,3 +727,20 @@ test('chakana / ulgurji tannarxdan past — ogohlantiriladi, tasdiqlanmaguncha s
   await ab.handleAddbotUpdate(upd({ callback_query: { id: 'l3', from: FROM, message: { chat: CHAT }, data: 'ab:save' } }), cfg);
   assert.equal(bitoCalls.filter((c) => c.path === '/product/create').length, 0);
 });
+
+test('❌ xatolar tushunarli yoziladi: BITO kodlari, Claude, tarmoq', async () => {
+  const { BitoError } = await import('../lib/bito.js');
+  const be = (d) => new BitoError(502, 'BITO error', d);
+  assert.match(ab.errText(be({ code: 26001 })), /^BITO: bunday mahsulot allaqachon bor .* \(kod 26001\)$/);
+  assert.match(ab.errText(be({ code: 25000 })), /kategoriyani qayta tanlang/);
+  assert.match(ab.errText(be({ code: 10001, data: 'category_id' })), /maydonni qabul qilmadi: «category_id»/);
+  assert.match(ab.errText(be({ code: 10003, data: 'product.create' })), /ruxsat: product\.create/);
+  assert.equal(ab.errText(be({ code: 99999, message: 'X', message_uz: "Noma'lum narsa" })), "BITO xatosi: Noma'lum narsa (kod 99999)");
+  assert.match(ab.errText(be({ path: '/product/create', message: 'timed out' })), /^BITO javob bermadi/);
+  const api = (status, message) => Object.assign(new Error(message), { status, headers: {}, error: {} });
+  assert.match(ab.errText(api(401, 'invalid x-api-key')), /Claude API kaliti noto'g'ri/);
+  assert.match(ab.errText(api(400, 'Your credit balance is too low')), /pul tugagan/);
+  assert.match(ab.errText(api(529, 'Overloaded')), /band/);
+  assert.match(ab.errText(new Error('This operation was aborted')), /^Javob kelmadi/);
+  assert.equal(ab.errText(new Error('oddiy')), 'oddiy');
+});
