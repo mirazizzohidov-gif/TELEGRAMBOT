@@ -37,7 +37,7 @@ import { pinClear, pinDisconnect, pinRemoveKeys, pinSetCfg, pinSetKeys, pinView 
 import { ttClear, ttComposer, ttPostManual, ttTryNow, ttDisconnect, ttRemoveKeys, ttSetCfg, ttSetKeys, ttView } from '../lib/tiktok.js';
 import { ytClear, ytDisconnect, ytRemoveKeys, ytSetCfg, ytSetKeys, ytView } from '../lib/youtube.js';
 import { getSettingsSafe, updateSettings } from '../lib/store.js';
-import { storyFind, storyOffList, storyOffSet, storyPostPid } from '../lib/storyoff.js';
+import { storyFind, storyOffSet, storyPostPid } from '../lib/storyoff.js';
 import { storyNow, storyQueueItems } from '../lib/storyweb.js';
 import { igCarouselNow, igQueue, igQueueAction, igStats, igCheckAccount, igClearQueue, igManual, igMusicAdd, igMusicDel, igPreview, igRemoveToken, igSearch, igSetCfg, igSetToken, igView } from '../lib/ig.js';
 
@@ -277,7 +277,7 @@ export default async function handler(req, res) {
   }
   if (json) {
     const part = String(req.query?.part || '');
-    const tab = { '': 'report', story: 'story', storyoff: 'story', storyfind: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', tahlil: 'savdo', yoqotish: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'aksiya', aksiya: 'aksiya', orders: 'orders', trial: 'trial', sanash: 'sanash' }[part];
+    const tab = { '': 'report', story: 'story', storyfind: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', tahlil: 'savdo', yoqotish: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'aksiya', aksiya: 'aksiya', orders: 'orders', trial: 'trial', sanash: 'sanash' }[part];
     if (tab && !canTab(me, tab)) return denyTab();
   }
   if (json && req.query?.part === 'users') {
@@ -454,9 +454,9 @@ export default async function handler(req, res) {
       return res.status(500).json({ ok: false, error: err.message });
     }
   }
-  if (json && (req.query?.part === 'storyoff' || req.query?.part === 'storyfind')) {
+  if (json && req.query?.part === 'storyfind') {
     try {
-      return res.status(200).json(req.query.part === 'storyoff' ? await storyOffList() : await storyFind(req.query?.q));
+      return res.status(200).json(await storyFind(req.query?.q));
     } catch (err) {
       return res.status(500).json({ ok: false, message: err.message });
     }
