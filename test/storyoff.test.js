@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { MemRedis } from './_mem.js';
 
 const store = await import('../lib/store.js');
-const { storyOffList, storyOffSet } = await import('../lib/storyoff.js');
+const { storyOffSet } = await import('../lib/storyoff.js');
 const { storyQueueItems } = await import('../lib/storyweb.js');
 const { igAfterPost } = await import('../lib/ig.js');
 
@@ -17,15 +17,15 @@ globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => '', 
 test('off: leaves the queue, cannot come back; on: allowed again', async () => {
   store.setRedis(new MemRedis());
   await store.enqueueStories([item(A), item(B)]);
-  assert.equal((await storyOffSet({ pid: A, on: true })).ok, true);
+  assert.equal((await storyOffSet({ pids: [A], on: true })).ok, true);
   assert.deepEqual(await queue(), [B]);
   assert.equal(await store.storyQueueLength(), 1);
   assert.deepEqual((await storyQueueItems()).items.map((x) => x.pid), [B]);
   await store.writeStoryQueue(await store.readStoryQueue());
   await store.enqueueStories([item(A)]);
-  assert.deepEqual((await storyOffList()).items.map((x) => [x.pid, x.name]), [[A, 'a']]);
+  assert.deepEqual(Object.values(await store.getStoryOff()).map((x) => [x.pid, x.name]), [[A, 'a']]);
 
-  await storyOffSet({ pid: A, on: false });
+  await storyOffSet({ pids: [A], on: false });
   assert.deepEqual(await queue(), [B]);
   await store.enqueueStories([item(A)]);
   assert.deepEqual(await queue(), [B, A]);
@@ -54,5 +54,14 @@ test('Instagram: the post goes out, its story does not', async () => {
 });
 
 test('bad id is refused', async () => {
-  assert.equal((await storyOffSet({ pid: 'x', on: true })).ok, false);
+  assert.equal((await storyOffSet({ pids: ['x'], on: true })).ok, false);
+});
+
+test("belgilab o'chirish: several at once", async () => {
+  store.setRedis(new MemRedis());
+  const C = 'c'.repeat(24);
+  await store.enqueueStories([item(A), item(B), item(C)]);
+  const r = await storyOffSet({ pids: [A, C, C, 'bad'], on: true });
+  assert.match(r.message, /^🗑 2 ta/);
+  assert.deepEqual(await queue(), [B]);
 });
