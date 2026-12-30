@@ -37,6 +37,7 @@ import { pinClear, pinDisconnect, pinRemoveKeys, pinSetCfg, pinSetKeys, pinView 
 import { ttClear, ttComposer, ttPostManual, ttTryNow, ttDisconnect, ttRemoveKeys, ttSetCfg, ttSetKeys, ttView } from '../lib/tiktok.js';
 import { ytClear, ytDisconnect, ytRemoveKeys, ytSetCfg, ytSetKeys, ytView } from '../lib/youtube.js';
 import { getSettingsSafe, updateSettings } from '../lib/store.js';
+import { storyFind, storyOffList, storyOffSet, storyPostPid } from '../lib/storyoff.js';
 import { storyNow, storyQueueItems } from '../lib/storyweb.js';
 import { igCarouselNow, igQueue, igQueueAction, igStats, igCheckAccount, igClearQueue, igManual, igMusicAdd, igMusicDel, igPreview, igRemoveToken, igSearch, igSetCfg, igSetToken, igView } from '../lib/ig.js';
 
@@ -106,7 +107,7 @@ export default async function handler(req, res) {
     const adminOnly = String(action || '').startsWith('user_') || action === 'ig_token' || action === 'ig_remove' || action === 'yt_disconnect' || action === 'yt_keys' || action === 'yt_keys_del' || action === 'fb_keys' || action === 'fb_keys_del' || action === 'fb_disconnect' || action === 'tt_keys' || action === 'tt_keys_del' || action === 'tt_disconnect' || action === 'pin_keys' || action === 'pin_keys_del' || action === 'pin_disconnect' || action === 'th_keys' || action === 'th_keys_del' || action === 'th_disconnect' || action === 'stats_weekly_now' || String(action || '').startsWith('rival_') || String(action || '').startsWith('savdo_') || action === 'rev_test';
     if (!can(me.role, adminOnly ? 'admin' : 'manage')) return deny();
     const a = String(action || '');
-    const tab = a === 'story_now' ? 'story' : a.startsWith('sold_') || a.startsWith('wh_move') ? 'sold' : a.startsWith('audit_') ? 'audit' : a.startsWith('ig_') ? 'ig' : a.startsWith('yt_') ? 'yt' : a.startsWith('fb_') ? 'fb' : a.startsWith('tt_') ? 'tt' : a.startsWith('pin_') ? 'pin' : a.startsWith('th_') ? 'th' : a.startsWith('warn_') ? 'warn' : a.startsWith('igdm_') ? 'igdm' : a.startsWith('stats_') ? 'stats' : a.startsWith('vpost_') ? 'vpost' : a.startsWith('last_') ? 'story' : a.startsWith('rev_') || a.startsWith('rival_') ? 'stats' : a.startsWith('mf_') ? 'mfb' : a.startsWith('bl_') ? 'back' : a.startsWith('bo_') ? 'border' : a.startsWith('srv_') ? 'srv' : a.startsWith('savdo_') ? 'savdo' : a.startsWith('trial_') ? 'trial' : a.startsWith('sanash_') ? 'sanash' : null;
+    const tab = a.startsWith('story_') ? 'story' : a.startsWith('sold_') || a.startsWith('wh_move') ? 'sold' : a.startsWith('audit_') ? 'audit' : a.startsWith('ig_') ? 'ig' : a.startsWith('yt_') ? 'yt' : a.startsWith('fb_') ? 'fb' : a.startsWith('tt_') ? 'tt' : a.startsWith('pin_') ? 'pin' : a.startsWith('th_') ? 'th' : a.startsWith('warn_') ? 'warn' : a.startsWith('igdm_') ? 'igdm' : a.startsWith('stats_') ? 'stats' : a.startsWith('vpost_') ? 'vpost' : a.startsWith('last_') ? 'story' : a.startsWith('rev_') || a.startsWith('rival_') ? 'stats' : a.startsWith('mf_') ? 'mfb' : a.startsWith('bl_') ? 'back' : a.startsWith('bo_') ? 'border' : a.startsWith('srv_') ? 'srv' : a.startsWith('savdo_') ? 'savdo' : a.startsWith('trial_') ? 'trial' : a.startsWith('sanash_') ? 'sanash' : null;
     if (tab && !canTab(me, tab)) return denyTab();
     try {
       if (action === 'user_add') return res.status(200).json(await addUser(body?.name, body?.role, body?.tabs));
@@ -121,6 +122,8 @@ export default async function handler(req, res) {
       if (action === 'trial_now') return res.status(200).json(await trialNow());
       if (action === 'savdo_reja') return res.status(200).json(await setGoal(body?.amount));
       if (action === 'savdo_sabab') return res.status(200).json(await setLossReason(body?.name, Boolean(body?.loss)));
+      if (action === 'story_off') return res.status(200).json(await storyOffSet(body || {}));
+      if (action === 'story_post') return res.status(200).json(await storyPostPid(body?.pid));
       if (action === 'story_now') return res.status(200).json(await storyNow(body?.id));
       if (action === 'sold_prepare') return res.status(200).json(await soldPrepare(body?.pids));
       if (action === 'wh_move_send') return res.status(200).json(await startWhMove(await getSettingsSafe(), { deadline: Date.now() + 50000 }));
@@ -274,7 +277,7 @@ export default async function handler(req, res) {
   }
   if (json) {
     const part = String(req.query?.part || '');
-    const tab = { '': 'report', story: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', tahlil: 'savdo', yoqotish: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'aksiya', aksiya: 'aksiya', orders: 'orders', trial: 'trial', sanash: 'sanash' }[part];
+    const tab = { '': 'report', story: 'story', storyoff: 'story', storyfind: 'story', sold: 'sold', whmove: 'sold', audit: 'audit', ig: 'ig', igqueue: 'ig', yt: 'yt', fb: 'fb', tt: 'tt', pin: 'pin', th: 'th', igdm: 'igdm', stockcfg: 'warn', warnlist: 'warn', socstats: 'stats', vpost: 'vpost', socsales: 'stats', lastunits: 'story', reviews: 'stats', rivals: 'stats', mfeedback: 'mfb', backlog: 'back', border: 'border', srv: 'srv', savdo: 'savdo', tahlil: 'savdo', yoqotish: 'savdo', ombor: 'ombor', moliya: 'moliya', deadsale: 'aksiya', aksiya: 'aksiya', orders: 'orders', trial: 'trial', sanash: 'sanash' }[part];
     if (tab && !canTab(me, tab)) return denyTab();
   }
   if (json && req.query?.part === 'users') {
@@ -449,6 +452,13 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, ...(await igView()) });
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+  if (json && (req.query?.part === 'storyoff' || req.query?.part === 'storyfind')) {
+    try {
+      return res.status(200).json(req.query.part === 'storyoff' ? await storyOffList() : await storyFind(req.query?.q));
+    } catch (err) {
+      return res.status(500).json({ ok: false, message: err.message });
     }
   }
   if (json && req.query?.part === 'story') {
