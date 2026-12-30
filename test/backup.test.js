@@ -39,7 +39,7 @@ test('backup: settings, helpers, groups, channels, profiles, blacklist, admin de
   const b = await bk.buildBackup();
   assert.equal(b.format, 'bito-telegram-bot-backup');
   assert.equal(b.version, 1);
-  assert.deepEqual(Object.keys(b.data).sort(), ['ai_desc_admin', 'biz', 'groups', 'helpers', 'known_channels', 'logo', 'random_blacklist', 'settings']);
+  assert.deepEqual(Object.keys(b.data).sort(), ['ai_desc_admin', 'biz', 'groups', 'helpers', 'known_channels', 'logo', 'random_blacklist', 'settings', 'story_off']);
   assert.equal(b.data.settings.phone, '+998901112233');
   assert.equal(b.data.settings.wm_pos, 'tl');
   assert.ok(!('bot_token' in b.data.settings) && !('api_key_x' in b.data.settings));
