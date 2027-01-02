@@ -866,7 +866,7 @@ Tugaganda: "✅ Tekshiruv tugadi: 5627 ta mahsulot tekshirildi. ❌ Tugagan: N t
 
 ## 📋 Sanash (do'kon qoldig'ini sanash)
 
-- Rahbar: dashboard → «📋 Sanash» (xodimlar logini, sanashni boshlash/yakunlash, farqlar, Excel/PDF, BITO'ni to'g'rilash, «↩ Qaytarish»). Kodi: `lib/sanash/`, sahifasi `lib/sanash/web/dash.js`.
+- Rahbar: dashboard → «📋 Sanash» (xodimlar logini, sanashni boshlash/yakunlash, farqlar, Excel/PDF va rasmli «Kamomat PDF», fayl fonda tayyorlanadi, BITO'ni to'g'rilash, «↩ Qaytarish»). Kodi: `lib/sanash/`, sahifasi `lib/sanash/web/dash.js`.
 - Xodim: `/api/sanash` sahifasi («Mix Sanash» ilovasi shuni ochadi). Katalog, rasmlar va sonlar telefonda saqlanadi, internetsiz ishlaydi; yozuvlar o'z id'si bilan ketadi, qayta yuborilsa ikki marta sanalmaydi.
 - Son o'sha mahsulot sanalgan paytdagi BITO qoldig'i bilan solishtiriladi (`report.js`), shuning uchun sanash paytidagi sotuv farqqa aralashmaydi.
 - To'g'rilash (`apply.js`): kam chiqqani `/write-off/create` («Sanash» sababi), ortig'i `/purchase/create`; hujjat izohidagi `#belgi` bo'yicha takror yaratilishdan saqlanadi. BITO reviziyasi ishlatilmaydi: API orqali sanalgan sonni yozib bo'lmaydi.

@@ -274,6 +274,30 @@ test('bekor qilish: BITO tegilmaydi, sonlar saqlanadi, qayta ochiladi; tayyorlan
   assert.equal((await S.sessStart({ name: 'C', kind: 'sinov', shelves: 1 })).ok, true);
 });
 
+test('kamomat PDF: fonda tayyorlanadi; yozadigan narsa bo\'lmasa bo\'sh fayl emas, sababi chiqadi', async () => {
+  const ready = async (sid) => {
+    const d = await I.dashAction('sanash_file', { sid, f: 'kamomat' }, true);
+    for (let i = 0; i < 200; i++) {
+      const r = await I.dashAction('sanash_ready', { t: d.t }, true);
+      if (!r.ok || r.ready) return { r, d };
+      await new Promise((ok) => setTimeout(ok, 20));
+    }
+    throw new Error('tayyor bo\'lmadi');
+  };
+  const s = await start('sinov', 1);
+  const none = await ready(s.id);
+  assert.match(none.r.message, /kamomat yo'q.*sinov/);
+  assert.equal((await I.file(none.d.t)).none, none.r.message);
+  await send(s, op({ pid: pid(1), qty: 6 }));
+  const ok = await ready(s.id);
+  assert.equal(ok.r.ready, true);
+  assert.equal((await I.file(ok.d.t)).buf.subarray(0, 4).toString('latin1'), '%PDF');
+  await S.sessState(s.id, 'closed');
+  await A.applyStart(s.id, 'kam', [pid(1)], { wait: true });
+  assert.match((await ready(s.id)).r.message, /1 ta kamomat BITO'da tuzatib bo'lingan/);
+  assert.equal((await I.dashAction('sanash_ready', { t: 'yoq' }, true)).stop, true);
+});
+
 test('api: kalitsiz 401, sahifa va fayllar, Excel/PDF havolasi', async () => {
   const s = await start();
   await send(s, op({ pid: pid(1), qty: 5 }), op({ t: 'f', code: '555<b>', note: 'Qizil & mashina', qty: 2, shelf: 1 }));
