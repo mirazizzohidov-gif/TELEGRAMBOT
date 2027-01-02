@@ -252,6 +252,35 @@ test("ortiq: kam mahsulotda faqat o'shalarning narxi so'raladi; ish cho'zilsa ha
   assert.equal(qty(2), 6);
 });
 
+test("bir mahsulot ikki joyda: hamma joy va hamma xodim soni qo'shiladi, telefonga boshqalar sanagani keladi", async () => {
+  const s = await start('sinov', 3);
+  const ask = (u, oth, ops = []) => I.sync(u, { now: Date.now(), oth, ops: ops.map((o) => ({ sess: s.id, ...o })) });
+  await ask(user, null, [op({ pid: pid(2), qty: 5, shelf: 1 }), op({ pid: pid(2), qty: 2, shelf: 2 })]);
+  let r = await rows(s);
+  assert.deepEqual([r[2].counted, r[2].exp, r[2].diff], [7, 5, 2]);
+  await S.userAdd({ name: 'Bobur', login: 'bobur', pass: '4821' });
+  const b = await S.userByToken((await S.login({ login: 'bobur', pass: '4821' })).token);
+  const mine = op({ pid: pid(2), qty: 3, shelf: 3 });
+  const d = await ask(b, null, [mine]);
+  assert.deepEqual(d.others.ops.map((o) => [o.name, o.pid, o.qty, o.shelf]).sort((x, y) => x[3] - y[3]), [['Aziz', pid(2), 5, 1], ['Aziz', pid(2), 2, 2]]);
+  assert.equal((await rows(s))[2].counted, 10);
+  const a = await ask(user, { sid: s.id, at: 0 });
+  assert.deepEqual(a.others.ops.map((o) => [o.name, o.qty]), [['Bobur', 3]]);
+  assert.deepEqual((await ask(user, { sid: s.id, at: Date.now() + 1000 })).others.ops, []);
+  await ask(b, null, [{ ...mine, v: 2, del: 1 }]);
+  assert.equal((await ask(user, { sid: s.id, at: 0 })).others.ops[0].del, 1);
+  // javonsiz: ikkinchi skaner ham qo'shiladi; orada sotilsa — belgi qo'yiladi, «hammasini belgilash» ga kirmaydi
+  await ask(user, null, [op({ pid: pid(1), qty: 7 })]);
+  await later();
+  bito.sell(pid(1), 1);
+  await C.refresh(s.id, { force: true });
+  await later();
+  await ask(user, null, [op({ pid: pid(1), qty: 2 })]);
+  r = await rows(s);
+  assert.deepEqual([r[1].counted, r[1].exp, r[1].moved], [9, 6, true]);
+  assert.ok(!(await I.dashView({ g: 'ortiq' }, true)).pids.includes(pid(1)));
+});
+
 test('bekor qilish: BITO tegilmaydi, sonlar saqlanadi, qayta ochiladi; tayyorlanayotgani ham bekor bo\'ladi', async () => {
   const s = await start('sinov', 1);
   await send(s, op({ pid: pid(1), qty: 6 }));
