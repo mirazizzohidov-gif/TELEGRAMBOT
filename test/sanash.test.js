@@ -220,6 +220,38 @@ test('umumiy hisob: hamma xodimlar birga, o\'chirilgan yozuv va qoldig\'i yo\'q 
   assert.deepEqual(await ask([{ ...a, v: 2, del: 1 }]), { done: 3, left: 1 });
 });
 
+test("ortiq: kam mahsulotda faqat o'shalarning narxi so'raladi; ish cho'zilsa ham ikkinchi bosish ikki marta qo'shmaydi", async (t) => {
+  const s = await start();
+  await send(s, op({ pid: pid(2), qty: 6 }));
+  await S.sessState(s.id, 'closed');
+  bito.calls.length = 0;
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let go;
+  const wait = new Promise((r) => { go = r; });
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u, i) => { if (String(u).includes('/price/items/')) await wait; return real(u, i); };
+  const kv = (await import('../lib/store.js')).redis();
+  const ext = [];
+  const expire = kv.expire.bind(kv);
+  kv.expire = (k, n) => { ext.push(String(k)); return expire(k, n); };
+  const first = A.applyStart(s.id, 'ortiq', [pid(2)], { wait: true });
+  for (let i = 0; i < 50 && !bito.calls.some((c) => c[1].includes('product-warehouse') && c[2].product_ids); i++) await later();
+  ext.length = 0;
+  t.mock.timers.tick(300000); // narxlar 5 daqiqa o'qildi
+  assert.ok(ext.length >= 1 && ext.every((k) => k.includes('sanashfix')), 'qulf uzaytirilyapti');
+  assert.equal((await A.applyStart(s.id, 'ortiq', [pid(2)], { wait: true })).ok, false);
+  go();
+  await first;
+  const asked = bito.calls.filter((c) => c[1] === '/price/items/get-paging');
+  assert.equal(asked.length, 3);
+  assert.ok(asked.every((c) => c[2].product_id === pid(2)));
+  const p = bito.purchases[0].orders[0].products[0];
+  assert.deepEqual([bito.purchases.length, qty(2), p.amount, p.cost, p.prices.length], [1, 6, 1, 1000, 2]);
+  assert.equal((await A.jobOf(s.id)).fixed, 1);
+  await A.applyStart(s.id, 'ortiq', [pid(2)], { wait: true });
+  assert.equal(qty(2), 6);
+});
+
 test('bekor qilish: BITO tegilmaydi, sonlar saqlanadi, qayta ochiladi; tayyorlanayotgani ham bekor bo\'ladi', async () => {
   const s = await start('sinov', 1);
   await send(s, op({ pid: pid(1), qty: 6 }));

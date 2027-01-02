@@ -17,7 +17,7 @@ export function fakeBito(products) {
     if (f) return f;
     const ok = (data) => ({ status: 200, json: { code: 0, data } });
     if (path === '/product/get-paging') return ok(page((q.sort === '-created_at' ? [...b.products].sort((x, y) => (y.created || 1) - (x.created || 1)) : b.products).map(toProduct), q));
-    if (path === '/price/items/get-paging') return ok(page(b.products.map((p) => ({ product_id: p.id, amount: q.price_id === '6a33e92de83e793020ecb9d8' ? p.cost || 0 : p.price })), q));
+    if (path === '/price/items/get-paging') return ok(page(b.products.filter((p) => !q.product_id || p.id === q.product_id).map((p) => ({ product_id: p.id, amount: q.price_id === '6a33e92de83e793020ecb9d8' ? p.cost || 0 : p.price })), q));
     if (path === '/product-warehouse/get-paging') return ok(page(b.products.filter((p) => (!q.product_ids || q.product_ids.includes(p.id)) && (!q.updated_at || (p.at || 1) >= Date.parse(q.updated_at))).map((p) => ({ product_id: p.id, warehouse_id: SHOP, amount: p.qty, updated_at: new Date(p.at || 1).toISOString() })), q));
     if (path === '/reason/get-paging') return ok(page(b.reasons, q));
     if (path === '/reason/create') { const r = { _id: `r${b.reasons.length + 1}`, ...q }; b.reasons.push(r); return ok(r); }
