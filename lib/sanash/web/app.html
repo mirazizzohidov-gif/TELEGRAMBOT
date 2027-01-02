@@ -67,6 +67,7 @@ input{width:100%;min-height:48px;padding:0 14px;border:1px solid var(--line);bor
 .item .r small{display:block;color:var(--mut);font-size:13px}
 .less{color:var(--bad)}.more{color:var(--warn)}.same{color:var(--pri)}
 .sheet{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;justify-content:center}
+#v-prod,#v-foreign{z-index:6} /* "Sonlarim" (#v-mine) ustida ochiladi */
 .sheet>div{width:100%;max-width:620px;display:flex;flex-direction:column;height:100%;padding:calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));gap:10px;overflow:auto}
 #p-img{position:relative;flex:1 1 0;min-height:120px;max-height:42vh;display:grid;place-items:center;background:#fff;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
 #p-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
