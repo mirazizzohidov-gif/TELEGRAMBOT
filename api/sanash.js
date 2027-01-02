@@ -1,6 +1,6 @@
 // 📋 Sanash: xodimlar sahifasi («Mix Sanash» ilovasi shu sahifani ochadi, kompyuterda ham ishlaydi).
 //   GET  /api/sanash            → sahifa          ?f=app.js|sw.js|dash.js|zxing.js|zxing.wasm
-//   GET  ?img=<pid>&h=<belgi>   → kichik rasm     ?dl=<token> → Excel/PDF (10 daqiqalik havola)
+//   GET  ?img=<pid>&h=<belgi>   → kichik rasm     ?dl=<token> → Excel/PDF (30 daqiqalik havola)
 //   POST ?a=login | sync | cat  (X-Sanash: xodim kaliti)
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -52,8 +52,9 @@ export default async function handler(req, res) {
       const f = await file(q.dl);
       res.setHeader('Cache-Control', 'no-store');
       if (!f) return res.status(404).send("Havola eskirgan. Dashboarddan qayta yuklab oling.");
+      if (f.none) return res.status(200).send(f.none.replace(/</g, '&lt;'));
       res.setHeader('Content-Type', f.type);
-      res.setHeader('Content-Disposition', `attachment; filename="${f.name}"`);
+      res.setHeader('Content-Disposition', `${f.type === 'application/pdf' ? 'inline' : 'attachment'}; filename="${f.name}"`);
       return res.status(200).send(f.buf);
     }
     const name = q.f ? String(q.f) : 'app.html';
