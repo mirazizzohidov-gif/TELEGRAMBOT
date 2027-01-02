@@ -259,11 +259,11 @@ test('api: kalitsiz 401, sahifa va fayllar, Excel/PDF havolasi', async () => {
   assert.doesNotMatch((await call('GET', { f: 'sw.js' })).out, /__VER__/);
   assert.equal((await call('GET', { f: '../../.env' })).code, 404);
   assert.equal((await call('GET', { dl: 'a'.repeat(40) })).code, 404);
-  for (const f of ['xlsx', 'pdf']) {
+  for (const f of ['xlsx', 'pdf', 'kamomat']) {
     const { url } = await I.dashAction('sanash_file', { sid: s.id, f }, true);
     const r = await call('GET', { dl: new URL(url, 'https://x').searchParams.get('dl') });
     assert.equal(r.code, 200);
-    assert.equal(r.out.subarray(0, 4).toString('latin1'), f === 'pdf' ? '%PDF' : 'PK\x03\x04');
+    assert.equal(r.out.subarray(0, 4).toString('latin1'), f !== 'xlsx' ? '%PDF' : 'PK\x03\x04');
     if (f === 'xlsx') {
       const len = r.out.readUInt32LE(18);
       const name = r.out.readUInt16LE(26);
